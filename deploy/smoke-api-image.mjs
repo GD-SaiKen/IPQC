@@ -13,16 +13,22 @@ export function smokeApiImage(imageRef = 'ipqc-api:latest') {
     { label: 'express', code: "require('express')" },
     { label: 'cookie-parser', code: "require('cookie-parser')" },
     { label: '@prisma/client', code: "require('@prisma/client')" },
+    {
+      label: '@mastra/core',
+      code: "import('@mastra/core').then(() => console.log('mastra ok'))",
+    },
   ];
 
   for (const { label, code } of checks) {
     const line = `docker run --rm --entrypoint node ${imageRef} -e ${JSON.stringify(code)}`;
     console.log(`\n> 镜像冒烟：${label}\n> ${line}\n`);
-    const result = spawnSync(
-      'docker',
-      ['run', '--rm', '--entrypoint', 'node', imageRef, '-e', code],
-      { stdio: 'inherit', shell: false },
-    );
+    const dockerArgs = ['run', '--rm', '--entrypoint', 'node', imageRef];
+    if (label === '@mastra/core') {
+      dockerArgs.push('--input-type=module', '-e', code);
+    } else {
+      dockerArgs.push('-e', code);
+    }
+    const result = spawnSync('docker', dockerArgs, { stdio: 'inherit', shell: false });
     if (result.status !== 0) {
       console.error(
         `\nAPI 镜像冒烟失败：无法在容器内加载 ${label}。请检查 apps/api/Dockerfile 是否复制了 apps/api/node_modules。\n`,

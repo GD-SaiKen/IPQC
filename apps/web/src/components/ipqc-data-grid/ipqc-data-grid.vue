@@ -157,6 +157,7 @@ const props = withDefaults(
     showDelete?: boolean
     fileBase?: string
     rowClass?: (row: Row) => string
+    focusRowId?: string
   }>(),
   {
     pageSize: 20,
@@ -231,6 +232,17 @@ watch(
     selectedRow.value = null
     closeCtxMenu()
   },
+)
+
+watch(
+  () => props.focusRowId,
+  (id) => {
+    if (!id) return
+    const idx = filteredRows.value.findIndex((row) => String(row.id ?? '') === id)
+    if (idx < 0) return
+    page.value = Math.floor(idx / props.pageSize)
+  },
+  { immediate: true },
 )
 
 function draftKey(row: Row, col: EditColumn): string {

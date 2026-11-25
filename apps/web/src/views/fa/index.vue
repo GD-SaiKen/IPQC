@@ -164,6 +164,15 @@
           <p v-else class="muted small">当前筛选下该零件无首件 / 巡检记录。</p>
         </SectionCard>
 
+        <el-alert
+          v-if="agentFilterHint"
+          :title="`助手筛选：${agentFilterHint}`"
+          type="info"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 12px"
+        />
+
         <SectionCard title="首件 / 巡检记录" subtitle="全部字段可编辑 · 失焦保存">
           <div class="stage-tabs no-print">
             <el-radio-group v-model="stage" size="small">
@@ -182,6 +191,7 @@
             :columns="columns"
             :page-size="15"
             :row-class="rowFocusClass"
+            :focus-row-id="focusRowId"
             placeholder="搜索日期 / 料号 / 品名 / 检验项 / 检验员"
             show-add
             show-delete
@@ -197,12 +207,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import SectionCard from '@/components/section-card/section-card.vue'
 import IpqcDataGrid from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
 import type { EditColumn } from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
 import { useLedgerRowFocus } from '@/composables/use-ledger-row-focus'
+import { parseAgentLedgerQuery } from '@/views/fa/agent-ledger-filters'
 import {
   createLedgerTableRow,
   insertRowInList,
@@ -236,8 +248,10 @@ import { WORKSHOPS } from '@/domain/ipqc/workshops'
 import type { WorkshopFilter } from '@/domain/ipqc/types'
 import { useIpqcStore } from '@/stores/ipqc'
 
+const route = useRoute()
 const store = useIpqcStore()
-const { rowMissing, rowFocusClass } = useLedgerRowFocus('fa')
+const { focusRowId, rowMissing, rowFocusClass } = useLedgerRowFocus('fa')
+const agentFilterHint = ref('')
 const key = computed(() => store.workshop as WorkshopFilter)
 const isAll = computed(() => key.value === '全部')
 const inWs = (dept: unknown) => isAll.value || shortDept(dept) === key.value
@@ -246,10 +260,52 @@ const faAllList = computed(() => store.db.fa.filter((r) => inWs(r.dept)))
 const faAll = computed(() => faStats(faAllList.value))
 
 const stage = ref('全部')
-const faRows = computed(() =>
-  stage.value === '全部'
-    ? faAllList.value
-    : faAllList.value.filter((r) => r.stage === stage.value)
+const agentQuery = computed(() => parseAgentLedgerQuery(route.query as Record<string, unknown>))
+
+const agentScopedRows = computed(() => {
+  const q = agentQuery.value
+  let rows = faAllList.value
+  if (q.dateFrom || q.dateTo) {
+    rows = rows.filter((r) => {
+      const d = String(r.date ?? '')
+      if (q.dateFrom && d < q.dateFrom) return false
+      if (q.dateTo && d > q.dateTo) return false
+      return true
+    })
+  }
+  if (q.partNumber) rows = rows.filter((r) => String(r.pn ?? '') === q.partNumber)
+  if (q.inspectionItem !== undefined) {
+    rows = rows.filter((r) =>
+      q.inspectionItem === '' ? !String(r.item ?? '').trim() : String(r.item ?? '') === q.inspectionItem,
+    )
+  }
+  if (q.stage) rows = rows.filter((r) => String(r.stage ?? '') === q.stage)
+  if (q.result) rows = rows.filter((r) => String(r.result ?? '').toUpperCase() === q.result)
+  return rows
+})
+
+const faRows = computed(() => {
+  const staged =
+    stage.value === '全部'
+      ? agentScopedRows.value
+      : agentScopedRows.value.filter((r) => r.stage === stage.value)
+  return staged
+})
+
+watch(
+  () => route.query,
+  () => {
+    const q = agentQuery.value
+    if (q.ws && q.ws !== '全部') {
+      store.setWorkshop(q.ws as WorkshopFilter)
+    }
+    if (q.dateFrom && q.dateTo) {
+      agentFilterHint.value = `${q.dateFrom} 至 ${q.dateTo}`
+    } else {
+      agentFilterHint.value = ''
+    }
+  },
+  { immediate: true, deep: true },
 )
 function stageCount(s: string): number {
   return faAllList.value.filter((r) => r.stage === s).length

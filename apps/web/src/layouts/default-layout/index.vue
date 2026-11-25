@@ -82,6 +82,9 @@
         </div>
 
         <div class="topbar-right">
+          <el-button v-if="!boardMode" text @click="toggleAgentPanel">
+            {{ agent.open ? '收起助手' : '质量助手' }}
+          </el-button>
           <div class="ws-chips">
             <button
               v-for="w in chipList"
@@ -141,9 +144,21 @@
         </div>
       </header>
 
-      <main class="view">
-        <router-view />
-      </main>
+      <div class="workspace" :class="{ 'with-agent': agent.open && layoutWide }">
+        <main class="view">
+          <router-view />
+        </main>
+        <QualityAgent v-if="agent.open && layoutWide" @close="closeAgentPanel" />
+      </div>
+      <el-drawer
+        v-model="agentDrawer"
+        :with-header="false"
+        size="360px"
+        append-to-body
+        class="quality-agent-drawer"
+      >
+        <QualityAgent v-if="!layoutWide" @close="agentDrawer = false" />
+      </el-drawer>
     </section>
   </div>
 </template>
@@ -166,6 +181,8 @@ import { useIpqcStore } from '@/stores/ipqc'
 import { authState, setAuthUser } from '@/stores/auth'
 import { logout } from '@/api/auth'
 import { resetAuthResolved } from '@/router'
+import QualityAgent from '@/components/quality-agent/quality-agent.vue'
+import { provideQualityAgent } from '@/components/quality-agent/use-quality-agent'
 
 const APP_NAME = '品质保证部 · IPQC 智能工作台'
 
@@ -176,6 +193,39 @@ const { collapsed, toggle } = useSidebar()
 const { pageTitle: livePageTitle } = usePageTitle()
 const { enterWorkshop, backToBoard } = useWorkshopRoute()
 const boardMode = ref(false)
+const agent = provideQualityAgent()
+const layoutWide = ref(typeof window !== 'undefined' ? window.matchMedia('(min-width: 1120px)').matches : true)
+const agentDrawer = computed({
+  get: () => agent.open.value && !layoutWide.value,
+  set: (value: boolean) => {
+    agent.open.value = value
+  },
+})
+
+let layoutMq: MediaQueryList | null = null
+function onLayoutMqChange(): void {
+  if (layoutMq) layoutWide.value = layoutMq.matches
+}
+onMounted(() => {
+  layoutMq = window.matchMedia('(min-width: 1120px)')
+  layoutMq.addEventListener('change', onLayoutMqChange)
+  onLayoutMqChange()
+})
+onBeforeUnmount(() => {
+  layoutMq?.removeEventListener('change', onLayoutMqChange)
+})
+
+function toggleAgentPanel(): void {
+  agent.open.value = !agent.open.value
+}
+
+function closeAgentPanel(): void {
+  agent.open.value = false
+}
+
+watch(boardMode, (on) => {
+  if (on) agent.open.value = false
+})
 const menuGroups = computed(() => buildIpqcMenuGroups(store.workshop))
 
 const chipList = computed(() => ['全部', ...WORKSHOPS.map((w) => w.key)] as WorkshopFilter[])
@@ -475,6 +525,17 @@ onBeforeUnmount(() => {
       display: none;
     }
   }
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+}
+
+.workspace.with-agent .view {
+  min-width: 0;
 }
 
 .main {

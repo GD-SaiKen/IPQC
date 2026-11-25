@@ -17,6 +17,13 @@ export default defineConfig({
         target: 'http://localhost:3006',
         changeOrigin: false,
         cookieDomainRewrite: '',
+        configure: (proxy) => {
+          proxy.on('proxyRes', (proxyRes, req) => {
+            if (req.url?.includes('/agent-runs/') && req.url?.includes('/events')) {
+              proxyRes.headers['cache-control'] = 'no-cache'
+            }
+          })
+        },
       },
     },
   },

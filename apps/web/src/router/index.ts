@@ -148,6 +148,11 @@ router.beforeEach(async (to) => {
   const ws = String(to.query.ws ?? '全部')
   const mode = to.meta.workshopMode
   if (mode === 'workshop' && (ws === '全部' || !WS_KEYS.has(ws))) {
+    const dateFrom = typeof to.query.dateFrom === 'string' ? to.query.dateFrom : ''
+    const dateTo = typeof to.query.dateTo === 'string' ? to.query.dateTo : ''
+    if (to.name === 'fa' && dateFrom && dateTo) {
+      return true
+    }
     return { path: '/board', query: { ws: '全部' } }
   }
 

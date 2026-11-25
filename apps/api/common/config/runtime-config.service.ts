@@ -71,6 +71,44 @@ export class RuntimeConfigService implements OnModuleInit {
     return decodeTokenKey(raw)
   }
 
+  /** 质量助手模型（`provider/model`）；未配置时助手相关接口不可用，但不影响主 API 启动 */
+  get agentModel(): string | null {
+    const raw = this.env.IPQC_AGENT_MODEL?.trim()
+    return raw ? raw : null
+  }
+
+  /** 可选：统一注入大模型 API Key（兼容 OpenAI 协议端点） */
+  get agentApiKey(): string | null {
+    const raw = this.env.IPQC_AGENT_API_KEY?.trim()
+    return raw ? raw : null
+  }
+
+  /** 可选：OpenAI 兼容 API 基址（未带 /v1 时自动补全，避免打到网关首页 HTML） */
+  get agentBaseUrl(): string | null {
+    const raw = this.env.IPQC_AGENT_BASE_URL?.trim()
+    if (!raw) return null
+    const base = raw.replace(/\/$/, '')
+    if (base.endsWith('/v1')) return base
+    return `${base}/v1`
+  }
+
+  agentHasCredential(model: string): boolean {
+    if (this.agentApiKey) {
+      return true
+    }
+    const provider = model.includes('/') ? model.split('/')[0] : 'openai'
+    const envKeys: Record<string, string> = {
+      openai: 'OPENAI_API_KEY',
+      anthropic: 'ANTHROPIC_API_KEY',
+      google: 'GOOGLE_API_KEY',
+    }
+    const key = envKeys[provider]
+    if (!key) {
+      return false
+    }
+    return Boolean(this.env[key]?.trim())
+  }
+
   get dataHubOAuth(): DataHubOAuthConfig {
     const authorizeOrigin = this.env.DATA_HUB_PUBLIC_ORIGIN?.trim()
     const apiOrigin = this.env.DATA_HUB_API_ORIGIN?.trim()

@@ -283,6 +283,38 @@ model LedgerSyncRun {
   @@map("ledger_sync_runs")
 }
 
+model AgentWritePreview {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  rowId        String    @map("row_id") @db.Uuid
+  beforeAction String    @map("before_action") @db.VarChar(500)
+  afterAction  String    @map("after_action") @db.VarChar(500)
+  rowUpdatedAt DateTime  @map("row_updated_at") @db.Timestamptz(3)
+  status       String    @default("pending") @db.VarChar(16)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  audit        AgentWriteAudit?
+
+  @@index([userId, status])
+  @@index([rowId])
+  @@map("agent_write_previews")
+}
+
+model AgentWriteAudit {
+  id           String            @id @default(uuid()) @db.Uuid
+  previewId    String            @unique @map("preview_id") @db.Uuid
+  userId       String            @map("user_id") @db.Uuid
+  rowId        String            @map("row_id") @db.Uuid
+  beforeAction String            @map("before_action") @db.VarChar(500)
+  afterAction  String            @map("after_action") @db.VarChar(500)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  preview      AgentWritePreview @relation(fields: [previewId], references: [id], onDelete: Restrict)
+
+  @@index([rowId])
+  @@map("agent_write_audits")
+}
+
 model LedgerSyncRunDiff {
   id          String   @id @default(uuid()) @db.Uuid
   runId       String   @map("run_id") @db.Uuid

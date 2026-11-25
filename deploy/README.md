@@ -10,6 +10,7 @@
 | 数据库卷名 | `ipqc-pgdata`（**勿** `docker compose down -v`） |
 | 打包前必填 | `deploy/.env` 中 `AUTH_BOOTSTRAP_PASSWORD`（非占位符） |
 | 台账同步（可选） | 配置 `DATA_HUB_*` + `DATA_HUB_TOKEN_KEY`（见 `.env.example`） |
+| 质量助手（可选） | 仅 **API** 读 `IPQC_AGENT_MODEL` / `IPQC_AGENT_API_KEY` / `IPQC_AGENT_BASE_URL`（见下文） |
 
 产物在 **`deploy/out/`**（`ipqc-images.tar`、`docker-compose.yml`、`.env`、`manifest.json`）。运维脚本在 **`deploy/`** 根目录执行，不要只拷 `out`。
 
@@ -72,6 +73,22 @@ docker compose exec -T api node scripts/ensure-default-admin.cjs
 - `DATA_HUB_TOKEN_KEY`：base64 的 32 字节密钥，用于加密保存的 data-hub 刷新令牌。
 
 `extra_hosts: host.docker.internal:host-gateway` 已配置，便于 API 访问宿主机上的 data-hub（按需填写 origin）。
+
+### 质量助手（首件查数 / 分析 / 对策预览）
+
+在 `deploy/.env` 中配置（**仅 `api` 服务读取**，勿写入 Web 镜像）：
+
+| 变量 | 说明 |
+| --- | --- |
+| `IPQC_AGENT_MODEL` | Mastra 模型 ID，推荐 `provider/model`（如 `openai/gpt-4o-mini`）；仅写模型名时配合 `IPQC_AGENT_BASE_URL` 会自动按 `openai/<模型名>` 解析 |
+| `IPQC_AGENT_API_KEY` | 大模型 API Key（OpenAI 兼容网关时必填） |
+| `IPQC_AGENT_BASE_URL` | 可选，OpenAI 兼容 API 根路径（如企业内部网关 `https://…/v1`） |
+
+未配置或不可达时：**登录与台账功能不受影响**；助手相关接口返回「未启用」提示。
+
+助手事件流走 `GET /api/agent-runs/:id/events`。Web 容器内 nginx 对该路径 **关闭 proxy 缓冲**、`proxy_read_timeout` 为 **150s**（覆盖 15s 心跳与单轮 120s 上限），普通 `/api/` 与 Vue `history` 回退规则不变。详见 `apps/web/nginx.conf`。
+
+打包时 `deploy:pack` 会对 API 镜像额外尝试 `import('@mastra/core')` 冒烟。
 
 ## 手工等价命令
 

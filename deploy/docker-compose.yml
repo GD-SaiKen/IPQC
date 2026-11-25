@@ -39,6 +39,9 @@ services:
       DATA_HUB_OAUTH_RESOURCE: ${DATA_HUB_OAUTH_RESOURCE:-}
       DATA_HUB_TOKEN_KEY: ${DATA_HUB_TOKEN_KEY:-}
       IPQC_DATA_HUB_REDIRECT_URI: ${IPQC_DATA_HUB_REDIRECT_URI:-}
+      IPQC_AGENT_MODEL: ${IPQC_AGENT_MODEL:-}
+      IPQC_AGENT_API_KEY: ${IPQC_AGENT_API_KEY:-}
+      IPQC_AGENT_BASE_URL: ${IPQC_AGENT_BASE_URL:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

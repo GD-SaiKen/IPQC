@@ -16,6 +16,11 @@ fixtures/
 .env
 !.env.example
 
+deploy/out/
+deploy/backups/
+deploy/.env
+.cache/esbuild-tmp/
+
 .cursor/
 
 # Word 编辑锁文件

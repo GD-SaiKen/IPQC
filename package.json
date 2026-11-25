@@ -17,7 +17,9 @@
     "seed:extract": "node scripts/extract-prototype-seed.mjs",
     "seed:import": "node scripts/import-prototype-seed.mjs",
     "seed:import:force": "node scripts/import-prototype-seed.mjs --force",
-    "seed:prototype": "node scripts/extract-prototype-seed.mjs && node scripts/import-prototype-seed.mjs --force"
+    "seed:prototype": "node scripts/extract-prototype-seed.mjs && node scripts/import-prototype-seed.mjs --force",
+    "deploy:pack": "node deploy/pack.mjs",
+    "upgrade": "node deploy/up.mjs --no-backup"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

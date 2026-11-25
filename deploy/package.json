@@ -1,0 +1,16 @@
+{
+  "name": "ipqc-deploy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy:pack": "pnpm -w run deploy:pack",
+    "upgrade": "node up.mjs",
+    "backup": "node backup.mjs",
+    "rollback": "node rollback.mjs",
+    "rollback:list": "node rollback.mjs",
+    "ps": "docker compose -f out/docker-compose.yml ps",
+    "logs:api": "docker compose -f out/docker-compose.yml logs api --tail 100",
+    "logs:web": "docker compose -f out/docker-compose.yml logs web --tail 50",
+    "down": "docker compose -f out/docker-compose.yml down"
+  }
+}

@@ -1,0 +1,59 @@
+name: ipqc
+
+services:
+  postgres:
+    image: postgres:16
+    pull_policy: never
+    environment:
+      POSTGRES_USER: ipqc
+      POSTGRES_PASSWORD: ipqc
+      POSTGRES_DB: ipqc
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  api:
+    logging:
+      driver: json-file
+      options:
+        max-size: "${API_LOG_MAX_SIZE:-20m}"
+        max-file: "${API_LOG_MAX_FILES:-5}"
+    stop_grace_period: 90s
+    image: ipqc-api:latest
+    pull_policy: never
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://ipqc:ipqc@postgres:5432/ipqc
+      PORT: "3006"
+      AUTH_WEB_SESSION_TTL_SECONDS: ${AUTH_WEB_SESSION_TTL_SECONDS:-28800}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      AUTH_BOOTSTRAP_PHONE: ${AUTH_BOOTSTRAP_PHONE:-}
+      AUTH_BOOTSTRAP_PASSWORD: ${AUTH_BOOTSTRAP_PASSWORD:-}
+      AUTH_BOOTSTRAP_DISPLAY_NAME: ${AUTH_BOOTSTRAP_DISPLAY_NAME:-管理员}
+      AUTH_BOOTSTRAP_ROLE: ${AUTH_BOOTSTRAP_ROLE:-admin}
+      DATA_HUB_API_ORIGIN: ${DATA_HUB_API_ORIGIN:-}
+      DATA_HUB_PUBLIC_ORIGIN: ${DATA_HUB_PUBLIC_ORIGIN:-}
+      DATA_HUB_OAUTH_CLIENT_ID: ${DATA_HUB_OAUTH_CLIENT_ID:-}
+      DATA_HUB_OAUTH_CLIENT_SECRET: ${DATA_HUB_OAUTH_CLIENT_SECRET:-}
+      DATA_HUB_OAUTH_RESOURCE: ${DATA_HUB_OAUTH_RESOURCE:-}
+      DATA_HUB_TOKEN_KEY: ${DATA_HUB_TOKEN_KEY:-}
+      IPQC_DATA_HUB_REDIRECT_URI: ${IPQC_DATA_HUB_REDIRECT_URI:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  web:
+    image: ipqc-web:latest
+    pull_policy: never
+    ports:
+      - "${HTTP_PORT:-8086}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+    name: ipqc-pgdata

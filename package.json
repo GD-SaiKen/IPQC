@@ -13,7 +13,11 @@
     "apply:ledger-bindings": "node scripts/apply-ledger-default-bindings.mjs",
     "apply:ledger-bindings:force": "node scripts/apply-ledger-default-bindings.mjs --force",
     "clean:ledger-sync": "node scripts/clean-ledger-sync-data.mjs",
-    "clean:ledger-sync:dry-run": "node scripts/clean-ledger-sync-data.mjs --dry-run"
+    "clean:ledger-sync:dry-run": "node scripts/clean-ledger-sync-data.mjs --dry-run",
+    "seed:extract": "node scripts/extract-prototype-seed.mjs",
+    "seed:import": "node scripts/import-prototype-seed.mjs",
+    "seed:import:force": "node scripts/import-prototype-seed.mjs --force",
+    "seed:prototype": "node scripts/extract-prototype-seed.mjs && node scripts/import-prototype-seed.mjs --force"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

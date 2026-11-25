@@ -9,6 +9,9 @@ __pycache__/
 .worktrees/
 .superpowers/
 
+# 原型抽取种子（本地生成：pnpm seed:extract）
+fixtures/
+
 # 本地环境变量（保留各目录 .env.example 作模板）
 .env
 !.env.example

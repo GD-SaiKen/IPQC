@@ -203,7 +203,12 @@ import SectionCard from '@/components/section-card/section-card.vue'
 import IpqcDataGrid from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
 import type { EditColumn } from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
 import { useLedgerRowFocus } from '@/composables/use-ledger-row-focus'
-import { createLedgerTableRow, removeLedgerTableRow } from '@/composables/use-ipqc-ledger-save'
+import {
+  createLedgerTableRow,
+  insertRowInList,
+  removeLedgerTableRow,
+  type LedgerRowInsertOptions,
+} from '@/composables/use-ipqc-ledger-save'
 import IpqcBarChart from '@/components/ipqc-chart/ipqc-bar-chart.vue'
 import IpqcHbar from '@/components/ipqc-chart/ipqc-hbar.vue'
 import {
@@ -322,7 +327,7 @@ function persist(): void {
   store.persist()
 }
 
-async function addRow(): Promise<void> {
+async function addRow(options?: LedgerRowInsertOptions): Promise<void> {
   const created = await createLedgerTableRow('fa', {
     date: new Date().toISOString().slice(0, 10),
     stage: stage.value === '全部' ? '量产' : stage.value,
@@ -341,7 +346,7 @@ async function addRow(): Promise<void> {
     eng: '',
     src: '实测',
   })
-  store.db.fa.unshift(created as (typeof store.db.fa)[number])
+  insertRowInList(store.db.fa, created as (typeof store.db.fa)[number], options)
   store.persist()
 }
 

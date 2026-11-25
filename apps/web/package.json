@@ -11,19 +11,17 @@
     "lint": "vue-tsc -b"
   },
   "dependencies": {
-    "@revolist/revogrid": "^4.15.8",
-    "@revolist/vue3-datagrid": "^4.15.8",
-    "axios": "^1.7.9",
     "@element-plus/icons-vue": "^2.3.1",
+    "axios": "^1.7.9",
     "element-plus": "^2.9.1",
     "pinia": "^2.3.0",
     "vue": "^3.5.13",
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
-    "sass-embedded": "^1.108.2",
     "@types/node": "^22.10.2",
     "@vitejs/plugin-vue": "^5.2.1",
+    "sass-embedded": "^1.108.2",
     "typescript": "~5.7.2",
     "vite": "^6.0.3",
     "vitest": "^2.1.8",

@@ -13,6 +13,17 @@ describe('use-edit-history', () => {
     expect(h.stack.value[0]?.before).toBe(2)
   })
 
+  it('撤销后可重做', () => {
+    const h = useEditHistory('fa')
+    const row = { a: 1 }
+    h.push({ row, key: 'a', before: 1, after: 2, label: '字段' })
+    h.undo()
+    expect(row.a).toBe(1)
+    expect(h.canRedo.value).toBe(true)
+    h.redo()
+    expect(row.a).toBe(2)
+  })
+
   it('peek 不弹出条目', () => {
     const h = useEditHistory('fa')
     const row = { a: 1 }

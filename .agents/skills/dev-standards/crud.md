@@ -9,7 +9,7 @@
 | Vue 3 + Element Plus | [vue3-crud.md](vue3-crud.md) |
 | Vue 2 + Element UI 2（含 IE11） | [vue2-crud.md](vue2-crud.md) |
 
-**明确不做**：移动端卡片模式、`≤760px` 断点、`mobile-table.vue`（移动端适配另开任务）；权限指令、导出、行内编辑、拖拽排序也各有归属，不要顺手塞进通用层。
+**明确不做**：移动端卡片模式、`≤760px` 断点、`mobile-table.vue`（移动端适配另开任务）；权限指令、导出、**行内编辑**（见 [inline-editable-table.md](inline-editable-table.md)）、拖拽排序也各有归属，不要顺手塞进通用层。
 
 ## 1. 分工
 
@@ -161,9 +161,11 @@
 |----|------|
 | 容器 | `el-drawer`，`direction="rtl"`，`size` 通常 `480px`～`560px`，`destroy-on-close` |
 | 结构 | `list-form-drawer__body`（滚动）+ `list-form-drawer__footer`（取消 / 确定）；class `list-form-drawer` |
-| 表单 | 共用 `Form`；`label-position="right"`，`label-width` 固定（如 `96px`～`112px`） |
-| 校验 | 字段 `rules` 默认 **`trigger: 'blur'`**（`form.vue` 对未写 `trigger` 的规则补 `blur`）；提交时 `await formRef.validate()` |
+| 表单 | 共用 `Form`；**默认 `labelPosition: 'right'`**（EP：标签列内右对齐，页面一般只传 `label-width`，如 `96px`～`120px`） |
+| 校验 | 字段 `rules` 汇总到 **`el-form :rules`**，表单项用 `prop`（与官方案例一致）；未写 `trigger` 时默认 `blur`；提交 `await formRef.validate()` |
+| 必填星号 | 用 **Element Plus 默认**（`hide-required-asterisk` / 自绘星号 / 覆盖 `label` 的 flex 都不要） |
 | 样式 | 见 [`knowledge/crud/list-form-drawer.scss`](knowledge/crud/list-form-drawer.scss) |
+| 单列对齐 | `cols: 1` 时 `Form` 会加 `form-section-body--single-col`，避免同一 `el-row` 内首列 `padding-left: 0`、其余 `10px` 导致第二行起整表单项内缩 |
 
 整页级编辑、多分区长表单仍用 [admin-shell.md](admin-shell.md) 的 `FormPage`，不要塞进窄抽屉。
 
@@ -220,7 +222,7 @@
 - [ ] 操作列没有写死 `width`，或已配 `actionLabels`
 - [ ] 项目私有单元格走插槽，通用层没有 `@/api`、`vue-router`、`@/stores` 引用
 - [ ] 二元状态列用 `custom` + `el-switch`（`inline-prompt`），编辑表单不重复状态
-- [ ] 列表编辑用抽屉 + `Form`（`label-position="right"`、失焦校验），非必须不用 `el-dialog`
+- [ ] 列表编辑用抽屉 + `Form`（默认右对齐标签列 + `label-width`、`:rules` 在 `el-form`、失焦校验），非必须不用 `el-dialog`
 - [ ] 没有引入移动端分支
 - [ ] 新增纯函数有 `src/__test__/components/crud/` 下的单测
 

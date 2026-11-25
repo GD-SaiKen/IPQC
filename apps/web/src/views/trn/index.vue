@@ -66,7 +66,6 @@
           :rows="materials"
           :columns="matColumns"
           :row-class="rowFocusClass"
-          :page-size="10"
           placeholder="搜索资料名 / 类型 / 版本 / 车间"
           show-add
           show-delete
@@ -86,7 +85,6 @@
           :rows="records"
           :columns="trnColumns"
           :row-class="rowFocusClass"
-          :page-size="10"
           placeholder="搜索日期 / 主题 / 讲师 / 方式"
           show-add
           show-delete
@@ -105,7 +103,6 @@
           :rows="exams"
           :columns="examColumns"
           :row-class="rowFocusClass"
-          :page-size="10"
           placeholder="搜索日期 / 姓名 / 科目"
           show-add
           show-delete
@@ -171,7 +168,12 @@ import SectionCard from '@/components/section-card/section-card.vue'
 import IpqcDataGrid from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
 import type { EditColumn } from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
 import { patchLedgerRow } from '@/api/ledger'
-import { createLedgerTableRow, removeLedgerTableRow } from '@/composables/use-ipqc-ledger-save'
+import {
+  createLedgerTableRow,
+  insertRowInList,
+  removeLedgerTableRow,
+  type LedgerRowInsertOptions,
+} from '@/composables/use-ipqc-ledger-save'
 import { fp } from '@/domain/ipqc/format'
 import {
   nextSkillLevel,
@@ -342,7 +344,7 @@ function persist(): void {
 function defaultDept(): string {
   return key.value === '全部' ? '注塑' : key.value
 }
-async function addMaterial(): Promise<void> {
+async function addMaterial(options?: LedgerRowInsertOptions): Promise<void> {
   const created = await createLedgerTableRow('mat', {
     t: '',
     dept: defaultDept(),
@@ -351,14 +353,14 @@ async function addMaterial(): Promise<void> {
     date: new Date().toISOString().slice(0, 10),
     pages: 0,
   })
-  store.db.mat.unshift(created as (typeof store.db.mat)[number])
+  insertRowInList(store.db.mat, created as (typeof store.db.mat)[number], options)
   store.persist()
 }
 async function deleteMaterial(row: Record<string, unknown>): Promise<void> {
   await removeLedgerTableRow('mat', row)
   removeRow(store.db.mat, row)
 }
-async function addRecord(): Promise<void> {
+async function addRecord(options?: LedgerRowInsertOptions): Promise<void> {
   const created = await createLedgerTableRow('trn', {
     date: new Date().toISOString().slice(0, 10),
     dept: defaultDept(),
@@ -369,14 +371,14 @@ async function addRecord(): Promise<void> {
     way: '现场提问',
     pass: 0,
   })
-  store.db.trn.unshift(created as (typeof store.db.trn)[number])
+  insertRowInList(store.db.trn, created as (typeof store.db.trn)[number], options)
   store.persist()
 }
 async function deleteRecord(row: Record<string, unknown>): Promise<void> {
   await removeLedgerTableRow('trn', row)
   removeRow(store.db.trn, row)
 }
-async function addExam(): Promise<void> {
+async function addExam(options?: LedgerRowInsertOptions): Promise<void> {
   const created = await createLedgerTableRow('exam', {
     date: new Date().toISOString().slice(0, 10),
     who: '',
@@ -385,7 +387,7 @@ async function addExam(): Promise<void> {
     score: 0,
     level: 'B',
   })
-  store.db.exam.unshift(created as (typeof store.db.exam)[number])
+  insertRowInList(store.db.exam, created as (typeof store.db.exam)[number], options)
   store.persist()
 }
 async function deleteExam(row: Record<string, unknown>): Promise<void> {

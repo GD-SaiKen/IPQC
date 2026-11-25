@@ -130,7 +130,6 @@
         :rows="ngRows"
         :columns="ngColumns"
         :row-class="rowFocusClass"
-        :page-size="15"
         placeholder="搜索日期 / 料号 / 批次 / 不良 / 检验员"
         show-add
         show-delete
@@ -149,7 +148,6 @@
         :rows="clearRows"
         :columns="clearColumns"
         :row-class="rowFocusClass"
-        :page-size="12"
         placeholder="搜索日期 / 料号 / 品名 / 不良 / 涉及车间"
         show-add
         show-delete
@@ -177,7 +175,12 @@ import IpqcComboChart from '@/components/ipqc-chart/ipqc-combo-chart.vue'
 import IpqcParetoChart from '@/components/ipqc-chart/ipqc-pareto-chart.vue'
 import IpqcDataGrid from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
 import type { EditColumn } from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
-import { createLedgerTableRow, removeLedgerTableRow } from '@/composables/use-ipqc-ledger-save'
+import {
+  createLedgerTableRow,
+  insertRowInList,
+  removeLedgerTableRow,
+  type LedgerRowInsertOptions,
+} from '@/composables/use-ipqc-ledger-save'
 import {
   aggFqc,
   deptsHas,
@@ -298,7 +301,7 @@ const clearColumns: EditColumn[] = [
 function persist(): void {
   store.persist()
 }
-async function addNgRow(): Promise<void> {
+async function addNgRow(options?: LedgerRowInsertOptions): Promise<void> {
   const created = await createLedgerTableRow('fqcNg', {
     ws: key.value === '全部' ? '注塑' : key.value,
     d: new Date().toISOString().slice(0, 10),
@@ -313,7 +316,7 @@ async function addNgRow(): Promise<void> {
     re: '',
     rd: '',
   })
-  store.db.fqcNg.unshift(created as (typeof store.db.fqcNg)[number])
+  insertRowInList(store.db.fqcNg, created as (typeof store.db.fqcNg)[number], options)
   store.persist()
 }
 async function deleteNgRow(row: Record<string, unknown>): Promise<void> {
@@ -323,7 +326,7 @@ async function deleteNgRow(row: Record<string, unknown>): Promise<void> {
   store.db.fqcNg.splice(i, 1)
   store.persist()
 }
-async function addClearRow(): Promise<void> {
+async function addClearRow(options?: LedgerRowInsertOptions): Promise<void> {
   const created = await createLedgerTableRow('fqc', {
     date: new Date().toISOString().slice(0, 10),
     pn: '',
@@ -336,7 +339,7 @@ async function addClearRow(): Promise<void> {
     note: '',
     action: '',
   })
-  store.db.fqc.unshift(created as (typeof store.db.fqc)[number])
+  insertRowInList(store.db.fqc, created as (typeof store.db.fqc)[number], options)
   store.persist()
 }
 async function deleteClearRow(row: Record<string, unknown>): Promise<void> {

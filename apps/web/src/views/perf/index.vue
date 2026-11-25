@@ -125,7 +125,6 @@
         :rows="detail"
         :columns="columns"
         :row-class="rowFocusClass"
-        :page-size="15"
         placeholder="搜索日期 / 姓名 / 维度 / 事项"
         show-add
         show-delete
@@ -163,7 +162,12 @@ import IpqcHbar from '@/components/ipqc-chart/ipqc-hbar.vue'
 import IpqcDataGrid from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
 import type { EditColumn } from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
 import { useLedgerRowFocus } from '@/composables/use-ledger-row-focus'
-import { createLedgerTableRow, removeLedgerTableRow } from '@/composables/use-ipqc-ledger-save'
+import {
+  createLedgerTableRow,
+  insertRowInList,
+  removeLedgerTableRow,
+  type LedgerRowInsertOptions,
+} from '@/composables/use-ipqc-ledger-save'
 import { fp, shortDept } from '@/domain/ipqc/format'
 import {
   computePerf,
@@ -217,7 +221,7 @@ const columns: EditColumn[] = [
 function persist(): void {
   store.persist()
 }
-async function addRow(): Promise<void> {
+async function addRow(options?: LedgerRowInsertOptions): Promise<void> {
   const created = await createLedgerTableRow('perf', {
     date: new Date().toISOString().slice(0, 10),
     dept: isAll.value ? '注塑' : key.value,
@@ -226,7 +230,7 @@ async function addRow(): Promise<void> {
     item: '',
     score: 0,
   })
-  store.db.perf.unshift(created as (typeof store.db.perf)[number])
+  insertRowInList(store.db.perf, created as (typeof store.db.perf)[number], options)
   store.persist()
 }
 async function deleteRow(row: Record<string, unknown>): Promise<void> {

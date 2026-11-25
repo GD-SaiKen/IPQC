@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="et">
+  <div ref="root" class="et" @click="closeCtxMenu">
     <div class="et-toolbar">
       <input
         v-model="query"
@@ -17,6 +17,9 @@
       <button type="button" class="et-btn" :disabled="!history.canUndo.value" @click="undoEdit">
         ↶ 撤销
       </button>
+      <button type="button" class="et-btn" :disabled="!history.canRedo.value" @click="redoEdit">
+        ↷ 重做
+      </button>
       <button
         v-if="showDelete"
         type="button"
@@ -26,19 +29,83 @@
       >
         删除选中行
       </button>
-      <button v-if="showAdd" type="button" class="et-btn" @click="emit('add')">+ 新增行</button>
+      <button v-if="showAdd" type="button" class="et-btn" @click="emitAdd()">+ 新增行</button>
       <button type="button" class="et-btn" @click="exportCsv">导出 CSV</button>
     </div>
 
-    <VGrid
-      class="et-revo-grid"
-      :columns="gridColumns"
-      :source="pageRows"
-      theme="compact"
-      resize
-      @afteredit="onRevoAfterEdit"
-      @beforecellfocus="onBeforeCellFocus"
-    />
+    <div class="et-table-wrap">
+      <el-table
+        :data="pageRows"
+        border
+        size="small"
+        max-height="520"
+        :row-key="rowKey"
+        highlight-current-row
+        :row-class-name="tableRowClass"
+        @row-click="onRowClick"
+        @row-contextmenu="onRowContextMenu"
+      >
+        <el-table-column
+          v-for="col in columns"
+          :key="col.key"
+          :label="col.label"
+          :min-width="col.width || 90"
+          :prop="col.key"
+          show-overflow-tooltip
+        >
+          <template #default="{ row, $index }">
+            <span
+              v-if="col.format"
+              class="et-render"
+              :class="col.tone ? `et-badge et-badge--${col.tone(row)}` : ''"
+            >{{ col.format(row) }}</span>
+            <span
+              v-else-if="col.readOnly"
+              class="et-render et-render--muted"
+            >{{ displayCell(row, col) }}</span>
+            <el-select
+              v-else-if="col.type === 'select'"
+              :model-value="String(row[col.key] ?? '')"
+              size="small"
+              class="et-cell-control"
+              @focus="activate"
+              @change="onSelect(row, col, $event)"
+            >
+              <el-option v-for="op in col.options || []" :key="op" :label="op" :value="op" />
+            </el-select>
+            <el-input
+              v-else
+              :model-value="draftValue(row, col)"
+              size="small"
+              class="et-cell-control"
+              :class="{ 'et-cell-control--num': col.type === 'num' }"
+              :inputmode="col.type === 'num' ? 'decimal' : undefined"
+              @focus="beginEdit(row, col)"
+              @update:model-value="onDraft(row, col, $event)"
+              @compositionstart="composing = true"
+              @compositionend="onCompositionEnd(row, col, $event)"
+              @blur="commitCell(row, col)"
+              @keydown="onKeydown($event, row, col, $index)"
+              @paste="onPaste($event, $index, col.key)"
+            />
+          </template>
+        </el-table-column>
+        <template #empty>
+          <span class="et-empty">没有符合条件的数据</span>
+        </template>
+      </el-table>
+    </div>
+
+    <div
+      v-if="ctxMenu.visible"
+      class="et-ctx-menu"
+      :style="{ left: `${ctxMenu.x}px`, top: `${ctxMenu.y}px` }"
+      @click.stop
+    >
+      <button v-if="showAdd" type="button" @click="ctxInsert('above')">在上方插入行</button>
+      <button v-if="showAdd" type="button" @click="ctxInsert('below')">在下方插入行</button>
+      <button v-if="showDelete" type="button" class="danger" @click="ctxDelete">删除行</button>
+    </div>
 
     <div class="et-pager">
       <span>第 {{ page + 1 }} / {{ pages }} 页</span>
@@ -50,25 +117,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import VGrid, { useTemplates } from '@revolist/vue3-datagrid'
-import type { CellProps, ColumnRegular } from '@revolist/revogrid'
 import { ledgerApiTableFromId } from '@/composables/ledger-table-key'
 import {
   commitGridCell,
   normalizeGridCell,
 } from '@/composables/use-ipqc-grid-cell-commit'
-import { persistLedgerUndo } from '@/composables/use-ipqc-ledger-save'
+import {
+  persistLedgerCell,
+  persistLedgerUndo,
+  type LedgerRowInsertOptions,
+} from '@/composables/use-ipqc-ledger-save'
 import { useEditHistory } from '@/composables/use-edit-history'
 import { downloadCsv } from '@/composables/use-table-export'
-
-import { setGridSaveContext } from './grid-save-context'
-import {
-  IpqcGridDeleteCell,
-  IpqcGridFormatCell,
-  IpqcGridSelectCell,
-} from './ipqc-grid-cells'
 
 type Row = Record<string, unknown>
 
@@ -103,13 +165,13 @@ const props = withDefaults(
     showAdd: false,
     showDelete: false,
     fileBase: '',
-  }
+  },
 )
 
 const emit = defineEmits<{
   change: [row: Row, key: string, value: unknown]
   'bulk-change': []
-  add: []
+  add: [options?: LedgerRowInsertOptions<Row>]
   delete: [row: Row]
 }>()
 
@@ -117,100 +179,140 @@ let activeTable = ''
 const root = ref<HTMLElement | null>(null)
 const query = ref('')
 const page = ref(0)
+const composing = ref(false)
 const savedAt = ref('')
 const selectedRow = ref<Row | null>(null)
+const drafts = reactive<Record<string, string>>({})
 const history = useEditHistory(props.tableId)
-const templates = useTemplates()
-
-function rowCellProps(model: Row): CellProps | undefined {
-  const cls = props.rowClass?.(model)
-  return cls ? { class: cls } : undefined
-}
-
-const gridColumns = computed<ColumnRegular[]>(() => {
-  const cols: ColumnRegular[] = props.columns.map((col) => {
-    const base: ColumnRegular = {
-      prop: col.key,
-      name: col.label,
-      size: col.width ?? 90,
-      cellProperties: (ctx) => rowCellProps(ctx.model as Row),
-    }
-    if (col.format) {
-      return {
-        ...base,
-        readonly: true,
-        cellTemplate: templates.template(IpqcGridFormatCell, {
-          props: (ctx) => ({
-            text: col.format!(ctx.model as Row),
-            tone: col.tone?.(ctx.model as Row) || '',
-          }),
-          key: (ctx) => `${String((ctx.model as Row).id ?? ctx.rowIndex)}-${col.key}`,
-        }),
-      }
-    }
-    if (col.readOnly) {
-      return { ...base, readonly: true }
-    }
-    if (col.type === 'select') {
-      return {
-        ...base,
-        readonly: true,
-        cellTemplate: templates.template(IpqcGridSelectCell, {
-          props: (ctx) => ({
-            row: ctx.model as Row,
-            colKey: col.key,
-            label: col.label,
-            options: col.options || [],
-          }),
-          key: (ctx) => `${String((ctx.model as Row).id ?? ctx.rowIndex)}-${col.key}`,
-        }),
-      }
-    }
-    return base
-  })
-  if (props.showDelete) {
-    cols.push({
-      prop: '__del',
-      name: '删',
-      size: 44,
-      readonly: true,
-      cellTemplate: templates.template(IpqcGridDeleteCell, {
-        props: (ctx) => ({ row: ctx.model as Row }),
-        key: (ctx) => String((ctx.model as Row).id ?? ctx.rowIndex),
-      }),
-    })
-  }
-  return cols
+const ctxMenu = reactive({
+  visible: false,
+  x: 0,
+  y: 0,
+  row: null as Row | null,
 })
 
-function bindSaveContext(): void {
-  setGridSaveContext({
-    tableId: props.tableId,
-    history,
-    markSaved,
-    onChange: (row, key, value) => emit('change', row, key, value),
-    onDelete: (row) => void confirmDelete(row),
-    ledgerTable: () => ledgerApiTableFromId(props.tableId),
-  })
+const rowIds = new WeakMap<object, number>()
+let nextRowId = 1
+
+function stableRowId(row: Row): number {
+  if (!rowIds.has(row)) rowIds.set(row, nextRowId++)
+  return rowIds.get(row) as number
 }
 
-function onBeforeCellFocus(event: CustomEvent): void {
-  activeTable = props.tableId
-  bindSaveContext()
-  const detail = event.detail as { model?: Row }
-  selectedRow.value = detail.model ?? null
+function rowKey(row: Row): string {
+  const id = row.id
+  return id != null && id !== '' ? String(id) : `draft-${stableRowId(row)}`
 }
 
-async function onRevoAfterEdit(event: CustomEvent): Promise<void> {
+const filteredRows = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return props.rows
+  return props.rows.filter((row) =>
+    props.columns.some((col) => {
+      const v = col.format ? col.format(row) : row[col.key]
+      return String(v ?? '').toLowerCase().includes(q)
+    }),
+  )
+})
+
+const pages = computed(() => Math.max(1, Math.ceil(filteredRows.value.length / props.pageSize)))
+const pageRows = computed(() =>
+  filteredRows.value.slice(page.value * props.pageSize, (page.value + 1) * props.pageSize),
+)
+
+watch(pages, (n) => {
+  if (page.value > n - 1) page.value = n - 1
+})
+
+watch(
+  () => props.rows,
+  () => {
+    history.clear()
+    selectedRow.value = null
+    closeCtxMenu()
+  },
+)
+
+function draftKey(row: Row, col: EditColumn): string {
+  return `${stableRowId(row)}:${col.key}`
+}
+
+function draftValue(row: Row, col: EditColumn): string {
+  const k = draftKey(row, col)
+  return k in drafts ? drafts[k] : String(row[col.key] ?? '')
+}
+
+function displayCell(row: Row, col: EditColumn): string {
+  const v = row[col.key]
+  return v == null || v === '' ? '—' : String(v)
+}
+
+function tableRowClass({ row }: { row: Row }): string {
+  return props.rowClass?.(row) ?? ''
+}
+
+function onRowClick(row: Row): void {
   activeTable = props.tableId
-  const detail = event.detail as { prop?: string; model?: Row; val?: unknown; data?: Row }
-  const row = detail.model ?? detail.data
-  const prop = detail.prop
-  if (!row || !prop || prop === '__del') return
-  const col = props.columns.find((item) => item.key === prop)
-  if (!col || col.readOnly || col.format || col.type === 'select') return
-  const before = row[prop]
-  const value = normalizeGridCell(col, String(detail.val ?? before ?? ''))
+  selectedRow.value = row
+}
+
+function onRowContextMenu(row: Row, _column: unknown, event: MouseEvent): void {
+  event.preventDefault()
+  activeTable = props.tableId
+  selectedRow.value = row
+  ctxMenu.row = row
+  ctxMenu.x = event.clientX
+  ctxMenu.y = event.clientY
+  ctxMenu.visible = true
+}
+
+function closeCtxMenu(): void {
+  ctxMenu.visible = false
+  ctxMenu.row = null
+}
+
+function emitAdd(options?: LedgerRowInsertOptions<Row>): void {
+  closeCtxMenu()
+  emit('add', options)
+}
+
+function ctxInsert(position: 'above' | 'below'): void {
+  if (!ctxMenu.row) return
+  emitAdd({ anchor: ctxMenu.row, position })
+}
+
+function ctxDelete(): void {
+  const row = ctxMenu.row
+  closeCtxMenu()
+  if (row) void confirmDelete(row)
+}
+
+function activate(): void {
+  activeTable = props.tableId
+}
+
+function beginEdit(row: Row, col: EditColumn): void {
+  activate()
+  const k = draftKey(row, col)
+  if (!(k in drafts)) drafts[k] = String(row[col.key] ?? '')
+}
+
+function onDraft(row: Row, col: EditColumn, value: string): void {
+  drafts[draftKey(row, col)] = value
+}
+
+function onCompositionEnd(row: Row, col: EditColumn, ev: CompositionEvent): void {
+  composing.value = false
+  onDraft(row, col, (ev.target as HTMLInputElement).value)
+}
+
+async function commitCell(row: Row, col: EditColumn, raw?: string): Promise<void> {
+  if (col.readOnly || col.format || col.type === 'select') return
+  const k = draftKey(row, col)
+  const before = row[col.key]
+  const text = raw != null ? raw : k in drafts ? drafts[k] : String(before ?? '')
+  const value = normalizeGridCell(col, text)
+  delete drafts[k]
   const apiTable = ledgerApiTableFromId(props.tableId)
   const ok = await commitGridCell({
     row,
@@ -221,42 +323,147 @@ async function onRevoAfterEdit(event: CustomEvent): Promise<void> {
     history,
     onSaved: markSaved,
   })
-  if (!ok) {
-    row[prop] = before
-    return
-  }
+  if (!ok) return
   emit('change', row, col.key, value)
 }
 
-const filteredRows = computed(() => {
-  const q = query.value.trim().toLowerCase()
-  if (!q) return props.rows
-  return props.rows.filter((row) =>
-    props.columns.some((col) => {
-      const v = col.format ? col.format(row) : row[col.key]
-      return String(v ?? '').toLowerCase().includes(q)
-    })
-  )
-})
-
-const pages = computed(() => Math.max(1, Math.ceil(filteredRows.value.length / props.pageSize)))
-const pageRows = computed(() =>
-  filteredRows.value.slice(page.value * props.pageSize, (page.value + 1) * props.pageSize)
-)
-watch(pages, (n) => {
-  if (page.value > n - 1) page.value = n - 1
-})
-
-watch(
-  () => props.rows,
-  () => {
-    history.clear()
-    selectedRow.value = null
-  },
-)
+async function onSelect(row: Row, col: EditColumn, value: string): Promise<void> {
+  activate()
+  const before = row[col.key]
+  const apiTable = ledgerApiTableFromId(props.tableId)
+  const ok = await commitGridCell({
+    row,
+    col,
+    value,
+    before,
+    apiTable,
+    history,
+    onSaved: markSaved,
+  })
+  if (!ok) return
+  emit('change', row, col.key, value)
+}
 
 function markSaved(): void {
   savedAt.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+}
+
+function colIndexByKey(key: string): number {
+  return props.columns.findIndex((c) => c.key === key)
+}
+
+function isEditable(col: EditColumn | undefined): boolean {
+  return Boolean(col && !col.readOnly && !col.format)
+}
+
+function focusRowCol(rowIndex: number, colIndex: number): void {
+  const wrap = root.value?.querySelector('.et-table-wrap')
+  if (!wrap) return
+  const rows = wrap.querySelectorAll('.el-table__body-wrapper tbody tr')
+  const rowEl = rows[rowIndex]
+  if (!rowEl) return
+  const inputs = rowEl.querySelectorAll<HTMLElement>(
+    '.el-input__inner, .el-select__wrapper',
+  )
+  const el = inputs[colIndex]
+  el?.focus()
+}
+
+function onKeydown(
+  ev: KeyboardEvent,
+  row: Row,
+  col: EditColumn,
+  rowIndex: number,
+): void {
+  if (ev.isComposing || composing.value) return
+  const ci = colIndexByKey(col.key)
+  if (ci < 0) return
+
+  if (ev.key === 'Escape') {
+    delete drafts[draftKey(row, col)]
+    ;(ev.target as HTMLElement).blur()
+    return
+  }
+  if (ev.key === 'Enter') {
+    ev.preventDefault()
+    void commitCell(row, col, (ev.target as HTMLInputElement).value).then(() => {
+      const next = rowIndex + 1
+      if (next < pageRows.value.length) void nextTick(() => focusRowCol(next, ci))
+      else (ev.target as HTMLElement).blur()
+    })
+    return
+  }
+  if (ev.key === 'Tab') {
+    const dir = ev.shiftKey ? -1 : 1
+    let c = ci + dir
+    let r = rowIndex
+    const tryFocus = (): boolean => {
+      while (r >= 0 && r < pageRows.value.length) {
+        const column = props.columns[c]
+        if (isEditable(column)) {
+          void nextTick(() => focusRowCol(r, c))
+          return true
+        }
+        c += dir
+        if (c >= props.columns.length) {
+          r += 1
+          c = 0
+        } else if (c < 0) {
+          r -= 1
+          c = props.columns.length - 1
+        }
+        if (r < 0 || r >= pageRows.value.length) break
+      }
+      return false
+    }
+    ev.preventDefault()
+    void commitCell(row, col, (ev.target as HTMLInputElement).value).then(() => {
+      tryFocus()
+    })
+  }
+}
+
+function onPaste(ev: ClipboardEvent, startRow: number, startKey: string): void {
+  const raw = (ev.clipboardData?.getData('text/plain') || '').replace(/\r/g, '')
+  if (!raw || !/[\t\n]/.test(raw)) return
+  ev.preventDefault()
+  const lines = raw.split('\n')
+  while (lines.length && lines[lines.length - 1] === '') lines.pop()
+  const grid = lines.map((l) => l.split('\t'))
+  const startCi = colIndexByKey(startKey)
+  if (startCi < 0) return
+  let count = 0
+  grid.forEach((line, dri) => {
+    const row = pageRows.value[startRow + dri]
+    if (!row) return
+    line.forEach((text, dci) => {
+      const col = props.columns[startCi + dci]
+      if (!isEditable(col)) return
+      const value = normalizeGridCell(col!, text)
+      if (col!.type === 'select' && !(col!.options || []).includes(String(value))) return
+      const before = row[col!.key]
+      if (String(value) === String(before ?? '')) return
+      row[col!.key] = value
+      history.push({
+        row,
+        key: col!.key,
+        before,
+        after: value,
+        label: col!.label,
+      })
+      count++
+    })
+  })
+  if (!count) {
+    ElMessage.warning('粘贴内容与本表字段不匹配')
+    return
+  }
+  Object.keys(drafts).forEach((k) => delete drafts[k])
+  markSaved()
+  emit('bulk-change')
+  ElMessage.success(
+    `已填入 ${grid.length} 行 × ${Math.max(...grid.map((l) => l.length))} 列`,
+  )
 }
 
 async function undoEdit(): Promise<void> {
@@ -272,9 +479,34 @@ async function undoEdit(): Promise<void> {
   }
   const entry = history.undo()
   if (!entry) return
+  delete drafts[`${stableRowId(entry.row)}:${entry.key}`]
   markSaved()
   emit('change', entry.row, entry.key, entry.before)
   ElMessage.success(`已撤销「${entry.label}」→ ${entry.before === '' ? '空' : entry.before}`)
+}
+
+async function redoEdit(): Promise<void> {
+  const pending = history.peekRedo()
+  if (!pending) return
+  const apiTable = ledgerApiTableFromId(props.tableId)
+  if (apiTable) {
+    try {
+      await persistLedgerCell(
+        apiTable,
+        pending.row,
+        pending.key,
+        pending.after,
+        pending.before,
+      )
+    } catch {
+      return
+    }
+  }
+  const entry = history.redo()
+  if (!entry) return
+  markSaved()
+  emit('change', entry.row, entry.key, entry.after)
+  ElMessage.success(`已重做「${entry.label}」→ ${entry.after === '' ? '空' : entry.after}`)
 }
 
 async function deleteSelected(): Promise<void> {
@@ -299,34 +531,39 @@ function exportCsv(): void {
     props.columns.map((c) => ({
       key: c.key,
       label: c.label,
-      format: c.format
-        ? (row: Row) => c.format!(row)
-        : undefined,
+      format: c.format ? (row: Row) => c.format!(row) : undefined,
     })),
-    filteredRows.value
+    filteredRows.value,
   )
 }
 
 function onGlobalKeydown(ev: KeyboardEvent): void {
-  if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'z') return
+  if (!(ev.ctrlKey || ev.metaKey)) return
   if (activeTable !== props.tableId) return
   if (!root.value?.contains(document.activeElement)) return
-  ev.preventDefault()
-  undoEdit()
+  const key = ev.key.toLowerCase()
+  if (key === 'z' && !ev.shiftKey) {
+    ev.preventDefault()
+    void undoEdit()
+    return
+  }
+  if (key === 'y' || (key === 'z' && ev.shiftKey)) {
+    ev.preventDefault()
+    void redoEdit()
+  }
 }
 
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKeydown)
-  bindSaveContext()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
-  setGridSaveContext(null)
 })
 </script>
 
 <style scoped>
 .et {
+  position: relative;
   border: 1px solid #e3e8f0;
   border-radius: 8px;
   background: #fff;
@@ -388,92 +625,31 @@ onBeforeUnmount(() => {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.et-scroll {
-  max-height: 520px;
-  overflow: auto;
+.et-table-wrap {
+  padding: 0 1px;
 }
-.et-table {
-  width: 100%;
-  border-collapse: collapse;
+.et-table-wrap :deep(.el-table) {
   font-size: 12px;
 }
-.et-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: #f8fafc;
-  color: #64748b;
-  font-weight: 600;
-  text-align: left;
-  padding: 7px 8px;
-  border-bottom: 1px solid #e3e8f0;
-  white-space: nowrap;
+.et-table-wrap :deep(.el-table .cell) {
+  padding: 2px 6px;
 }
-.et-table td {
-  padding: 3px 4px;
-  border-bottom: 1px solid #f0f3f8;
-  vertical-align: middle;
-}
-.et-table tr:hover td {
-  background: #fafcff;
-}
-.et-table tr.et-row--focus td {
-  background: #e8f0fe;
-}
-.et-revo-grid {
-  height: 520px;
+.et-table-wrap :deep(.el-table .cell .et-cell-control) {
   width: 100%;
 }
-.et-revo-grid :deep(select.et-select) {
-  width: 100%;
-  min-width: 60px;
-  padding: 4px 6px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  font: inherit;
-  color: #1f2733;
-  cursor: pointer;
-}
-.et-revo-grid :deep(select.et-select:hover) {
-  border-color: #dbe3ee;
-}
-.et-revo-grid :deep(select.et-select:focus) {
-  outline: none;
-  border-color: #3b6fe0;
-  background: #fff;
-}
-.et-table tr.row-ng td {
-  background: #fff5f5;
-}
-.et-input,
-.et-select {
-  width: 100%;
-  min-width: 60px;
-  padding: 4px 6px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  font: inherit;
-  color: #1f2733;
-}
-.et-input:hover,
-.et-select:hover {
-  border-color: #dbe3ee;
-}
-.et-input:focus,
-.et-select:focus {
-  outline: none;
-  border-color: #3b6fe0;
-  background: #fff;
-}
-.et-num .et-input {
+.et-table-wrap :deep(.el-table .cell .et-cell-control--num .el-input__inner) {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+.et-table-wrap :deep(tr.row-ng td) {
+  background: #fff5f5;
 }
 .et-render {
   display: inline-block;
   padding: 2px 4px;
+}
+.et-render--muted {
+  color: #64748b;
 }
 .et-badge {
   border-radius: 999px;
@@ -493,25 +669,9 @@ onBeforeUnmount(() => {
   background: #fde8e8;
   color: #b91c1c;
 }
-.et-del-col {
-  width: 30px;
-  text-align: center;
-}
-.et-del {
-  border: none;
-  background: none;
-  color: #c8d2de;
-  font-size: 16px;
-  cursor: pointer;
-  line-height: 1;
-}
-.et-del:hover {
-  color: #dc2626;
-}
 .et-empty {
-  text-align: center;
   color: #a8b6c7;
-  padding: 24px 0;
+  padding: 16px 0;
 }
 .et-pager {
   display: flex;
@@ -521,5 +681,32 @@ onBeforeUnmount(() => {
   font-size: 11.5px;
   color: #7a8494;
   border-top: 1px solid #edf1f6;
+}
+.et-ctx-menu {
+  position: fixed;
+  z-index: 3000;
+  min-width: 140px;
+  padding: 4px 0;
+  border: 1px solid #e3e8f0;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+.et-ctx-menu button {
+  display: block;
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 8px 14px;
+  font-size: 12px;
+  color: #1f2733;
+  cursor: pointer;
+}
+.et-ctx-menu button:hover {
+  background: #f4f7fb;
+}
+.et-ctx-menu button.danger {
+  color: #b91c1c;
 }
 </style>

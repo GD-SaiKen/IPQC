@@ -93,7 +93,6 @@
         :rows="rows"
         :columns="columns"
         :row-class="rowFocusClass"
-        :page-size="12"
         placeholder="搜索日期 / 来源 / 零件 / 料号 / 问题 / 责任人"
         show-add
         show-delete
@@ -119,7 +118,12 @@ import IpqcDonut from '@/components/ipqc-chart/ipqc-donut.vue'
 import IpqcDataGrid from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
 import type { EditColumn } from '@/components/ipqc-data-grid/ipqc-data-grid.vue'
 import { useLedgerRowFocus } from '@/composables/use-ledger-row-focus'
-import { createLedgerTableRow, removeLedgerTableRow } from '@/composables/use-ipqc-ledger-save'
+import {
+  createLedgerTableRow,
+  insertRowInList,
+  removeLedgerTableRow,
+  type LedgerRowInsertOptions,
+} from '@/composables/use-ipqc-ledger-save'
 import {
   cmpCauseDistribution,
   cmpOwnerLoad,
@@ -220,7 +224,7 @@ const columns: EditColumn[] = [
 function persist(): void {
   store.persist()
 }
-async function addRow(): Promise<void> {
+async function addRow(options?: LedgerRowInsertOptions): Promise<void> {
   const created = await createLedgerTableRow('cmp', {
     date: new Date().toISOString().slice(0, 10),
     from: '',
@@ -244,7 +248,7 @@ async function addRow(): Promise<void> {
     ontimeClose: '',
     repeat: '否',
   })
-  store.db.cmp.unshift(created as (typeof store.db.cmp)[number])
+  insertRowInList(store.db.cmp, created as (typeof store.db.cmp)[number], options)
   store.persist()
 }
 async function deleteRow(row: Record<string, unknown>): Promise<void> {

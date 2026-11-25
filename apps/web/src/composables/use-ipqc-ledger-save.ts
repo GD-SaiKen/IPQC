@@ -7,6 +7,26 @@ import {
 } from '@/api/ledger'
 import type { LedgerApiTable } from '@/composables/ledger-table-key'
 
+export interface LedgerRowInsertOptions<T = Record<string, unknown>> {
+  anchor?: T
+  position?: 'above' | 'below'
+}
+
+/** 在台账数组中插入新行：默认表头；可相对 anchor 上/下插入 */
+export function insertRowInList<T>(
+  list: T[],
+  created: T,
+  options?: LedgerRowInsertOptions<T>,
+): void {
+  if (!options?.anchor) {
+    list.unshift(created)
+    return
+  }
+  const i = list.indexOf(options.anchor)
+  const at = i < 0 ? 0 : options.position === 'below' ? i + 1 : i
+  list.splice(at, 0, created)
+}
+
 export async function persistLedgerCell(
   table: LedgerApiTable,
   row: Record<string, unknown>,

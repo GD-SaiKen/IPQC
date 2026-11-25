@@ -1,6 +1,6 @@
 ---
 name: dev-standards
-description: Use when 实现或审查 Vue 2/3、React、NestJS、Flutter/Dart 代码，或对齐工程命名、docs/SDD 规格与实施计划、组件/Widget 目录、单测位置、axios/request/api 封装、Git 提交；用户提到开发规范、dev-standards、SDD、规格文档、实施计划、IE11、REST、网络请求、Flutter、Dart、widget、pubspec、echarts、看板图表、ChartsPanel 时。
+description: Use when 实现或审查 Vue 2/3、React、NestJS、Flutter/Dart 代码，或对齐工程命名、docs/SDD 规格与实施计划、组件/Widget 目录、单测位置、axios/request/api 封装、Git 提交；用户提到开发规范、dev-standards、SDD、规格文档、实施计划、IE11、REST、网络请求、Flutter、Dart、widget、pubspec、echarts、看板图表、ChartsPanel、行内编辑、台账表格、el-table 单元格编辑、ipqc-data-grid 时。
 ---
 
 # 开发规范（跨项目 · 唯一权威）
@@ -22,9 +22,10 @@ description: Use when 实现或审查 Vue 2/3、React、NestJS、Flutter/Dart �
 | **总 · 前后端契约** | 本节「前后端统一约定」 | 双方共同遵守的 URL、动词、响应信封、分页与写操作 `data` 形状 |
 | **总 · 工程** | [engineering.md](engineering.md) | 命名、目录入口导出、import、注释、Git |
 | **总 · 后端** | [backend.md](backend.md) | 与语言无关：三层职责、模块边界、业务载荷、软删与安全 |
-| **分 · 前端** | `vue2.md` / `vue3.md` / `react.md`、[vant.md](vant.md)、[indexeddb.md](indexeddb.md)、[pwa-install.md](pwa-install.md)、[flutter.md](flutter.md)、[http-client.md](http-client.md) | 组件目录、Vant 壳、IDB、PWA 安装、Flutter |
+| **分 · 前端** | `vue2.md` / `vue3.md` / `react.md`、[vant.md](vant.md)、[indexeddb.md](indexeddb.md)、[pwa-install.md](pwa-install.md)、[flutter.md](flutter.md)、[http-client.md](http-client.md)、[throttled-async.md](throttled-async.md) | 组件目录、Vant 壳、IDB、PWA 安装、Flutter、测试/试连按钮节流 |
 | **分 · 壳层** | [admin-shell.md](admin-shell.md) + [vue3-admin-shell.md](vue3-admin-shell.md) / [vue2-admin-shell.md](vue2-admin-shell.md)、[knowledge/admin-shell/](knowledge/admin-shell/) | 侧边栏 / 顶栏折叠钮 / 路由菜单 / 标题 / 页面骨架（列表·表单·详情）的契约与各栈实现；**不含移动端**；`knowledge/admin-shell/` 是可拷贝源码 |
 | **分 · 列表页** | [crud.md](crud.md) + [vue3-crud.md](vue3-crud.md) / [vue2-crud.md](vue2-crud.md)、[knowledge/crud/](knowledge/crud/) | 筛选 / 表格 / 分页 / 表单四件套的 schema 契约与各栈实现；**不含移动端**；`knowledge/crud/` 是可拷贝源码 |
+| **分 · 行内编辑表** | [inline-editable-table.md](inline-editable-table.md) + [vue3-inline-editable-table.md](vue3-inline-editable-table.md)、[knowledge/inline-editable-table/](knowledge/inline-editable-table/) | `el-table` 单元格编辑、失焦 PATCH / 批量保存选型；与 CRUD 弹窗表单互补；`knowledge/` 含类型与页面片段 |
 | **分 · 看板图表** | [echarts.md](echarts.md) + [vue3-echarts.md](vue3-echarts.md)、[knowledge/echarts/](knowledge/echarts/) | KPI 下折叠图表区：`Echart` / `ChartCard` / `ChartsPanel`、option 约定与下钻；**仅桌面管理端**；`knowledge/echarts/` 是可拷贝源码 |
 | **分 · 后端语言** | [nest.md](nest.md)、[go.md](go.md) | Nest 或 Go 如何落实 `backend.md`；只读与当前仓库一致的那一份 |
 
@@ -116,6 +117,7 @@ JSON 字段 **camelCase**。登录、验证码、刷新令牌等可保留非 RES
 | Element UI 2（常与 Vue 2） | [element-ui.md](element-ui.md)（叠加 vue2） |
 | Vue 3 现代目标 | [vue3.md](vue3.md) |
 | 列表页 / 表格 / 筛选 / 表单弹窗 | [crud.md](crud.md)，再读对应栈的 [vue3-crud.md](vue3-crud.md) 或 [vue2-crud.md](vue2-crud.md) |
+| 看板下明细表 / 台账单元格编辑（非弹窗表单） | [inline-editable-table.md](inline-editable-table.md)，再读 [vue3-inline-editable-table.md](vue3-inline-editable-table.md) |
 | 看板页图表（echarts 柱状/折线、ChartsPanel） | [echarts.md](echarts.md)，再读 [vue3-echarts.md](vue3-echarts.md) |
 | 侧边栏 / 顶栏 / 菜单 / 页面骨架 / 后台整体布局 | [admin-shell.md](admin-shell.md)，再读对应栈的 [vue3-admin-shell.md](vue3-admin-shell.md) 或 [vue2-admin-shell.md](vue2-admin-shell.md) |
 | 壳外登录页（全屏背景 + 右侧单卡片） | [login-page.md](login-page.md)，再读 [vue3-login-page.md](vue3-login-page.md) |
@@ -127,6 +129,7 @@ JSON 字段 **camelCase**。登录、验证码、刷新令牌等可保留非 RES
 | NestJS 落地（目录、装饰器、Prisma） | [nest.md](nest.md)（须已读 backend.md） |
 | Go 落地（包、`*_test.go`、迁移） | [go.md](go.md)（须已读 backend.md；不要套用 nest.md） |
 | 前端 axios / `src/api` / REST | [http-client.md](http-client.md)（解包以本节信封为准） |
+| 测试连接 / 试连 / 探测按钮（互斥 + 冷却） | [throttled-async.md](throttled-async.md)（`knowledge/vue3/use-throttled-async.ts`） |
 
 ## Vue 3 速查（详见 vue3.md §3；SDD 实施计划可再写死路径）
 
@@ -154,8 +157,16 @@ JSON 字段 **camelCase**。登录、验证码、刷新令牌等可保留非 RES
 
 - 用 `components/crud` 的 `Crud` + `Table` + `Form`；页面只写 `columns` / `filters` / `sections` 与回调，**不写 `el-table-column`、不拼分页**（见 [crud.md](crud.md)）  
 - 二元状态（启用/停用）：列内 `el-switch` + `inline-prompt`（`custom` 列），勿与操作列「启停」、编辑表单状态下拉重复  
-- 列表编辑/新建：优先 `el-drawer` + `Form`（`label-position="right"`、固定 `label-width`、规则默认失焦校验）；样式见 `knowledge/crud/list-form-drawer.scss`  
+- 列表编辑/新建：优先 `el-drawer` + `Form`（`Form` 默认 `label-position="right"`，页面只传 `label-width`；规则汇总到 `el-form :rules`）；样式见 `knowledge/crud/list-form-drawer.scss`  
+- **测试 / 试连 / 探测**：`useThrottledAsync` / `createKeyedThrottledAsync`，勿只靠 `:loading`（见 [throttled-async.md](throttled-async.md)）  
 - 桌面管理端专用：移动端卡片模式与 `≤760px` 断点不在本套封装内（移动 H5 走 [vant.md](vant.md)）
+
+**行内编辑表（台账 / 大面积改数）**
+
+- 与 CRUD 抽屉表单分工：单元格 `el-input` / `el-select`，失焦或 change **PATCH**（见 [inline-editable-table.md](inline-editable-table.md)）
+- 列用 `EditColumn[]`；提交走 `commitGridCell` + `persistLedgerCell`；撤销用 `useEditHistory`
+- 看板页：`SectionCard` + 行内表 + [echarts.md](echarts.md) 图表，勿把十几列输入塞进 `Crud` `#col-*`
+- canonical 实现：**IPQC** `ipqc-data-grid`；类型片段见 `knowledge/inline-editable-table/vue3/`
 
 **看板图表**
 

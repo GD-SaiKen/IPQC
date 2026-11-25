@@ -1,45 +1,42 @@
 <template>
-  <svg v-if="data.length" class="spark" viewBox="0 0 74 22" role="img" aria-label="趋势">
-    <polyline
-      :points="points"
-      fill="none"
-      :stroke="color"
-      stroke-width="1.6"
-      stroke-linejoin="round"
-    />
-  </svg>
+  <Echart v-if="data.length" class="spark" :option="option" height="22px" />
   <span v-else class="muted">—</span>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import Echart from '@/components/echart/echart.vue'
+import type { EChartOption } from '@/components/echart/echart.vue'
 
 const props = withDefaults(
   defineProps<{ data: number[]; color?: string }>(),
   { color: '#2563eb' }
 )
 
-const points = computed(() => {
-  const { data } = props
-  if (!data.length) return ''
-  const max = Math.max(...data)
-  const min = Math.min(...data)
-  const range = max - min || 1
-  return data
-    .map((v, i) => {
-      const x = (i / (data.length - 1 || 1)) * 74
-      const y = 20 - ((v - min) / range) * 17
-      return `${x},${y}`
-    })
-    .join(' ')
-})
+const option = computed<EChartOption>(() => ({
+  grid: { left: 0, right: 0, top: 2, bottom: 2 },
+  xAxis: {
+    type: 'category',
+    show: false,
+    data: props.data.map((_, i) => String(i)),
+    boundaryGap: false,
+  },
+  yAxis: { type: 'value', show: false, scale: true },
+  series: [
+    {
+      type: 'line',
+      showSymbol: false,
+      smooth: false,
+      data: props.data,
+      lineStyle: { width: 1.6, color: props.color },
+    },
+  ],
+}))
 </script>
 
 <style scoped>
 .spark {
   width: 74px;
-  height: 22px;
-  overflow: visible;
 }
 .muted {
   color: #a8b6c7;

@@ -1,34 +1,12 @@
 <template>
   <div class="donut">
-    <svg viewBox="0 0 180 180" role="img" :aria-label="unit">
-      <circle
-        v-for="(it, i) in arcs"
-        :key="`${it.label}-${i}`"
-        cx="90"
-        cy="90"
-        r="54"
-        fill="none"
-        :stroke="it.color"
-        stroke-width="17"
-        :stroke-dasharray="`${Math.max(0, it.len - 1.5)} ${C - it.len + 1.5}`"
-        :stroke-dashoffset="-it.offset"
-        transform="rotate(-90 90 90)"
-      >
-        <title>{{ it.label }}：{{ it.value }}（{{ it.pct.toFixed(1) }}%）</title>
-      </circle>
-      <text x="90" y="86" text-anchor="middle" font-size="21" font-weight="700" fill="#101a29">
-        {{ total }}
-      </text>
-      <text x="90" y="103" text-anchor="middle" font-size="10" fill="#8b9bb0">
-        {{ unit }}
-      </text>
-    </svg>
+    <Echart class="donut__chart" :option="option" height="150px" />
     <div class="donut__legend">
-      <div v-for="it in arcs" :key="it.label" class="donut__item">
+      <div v-for="it in items" :key="it.label" class="donut__item">
         <i :style="{ background: it.color }" />
         <span class="donut__label">{{ it.label }}</span>
         <b>{{ it.value }}</b>
-        <span class="donut__pct">{{ it.pct.toFixed(1) }}%</span>
+        <span class="donut__pct">{{ pct(it.value) }}</span>
       </div>
     </div>
   </div>
@@ -36,6 +14,8 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import Echart from '@/components/echart/echart.vue'
+import type { EChartOption } from '@/components/echart/echart.vue'
 
 export interface DonutItem {
   label: string
@@ -48,22 +28,55 @@ const props = withDefaults(
   { unit: '总量' }
 )
 
-const C = 2 * Math.PI * 54
 const total = computed(() => props.items.reduce((a, b) => a + b.value, 0) || 1)
-const arcs = computed(() => {
-  let acc = 0
-  return props.items.map((it) => {
-    const len = (it.value / total.value) * C
-    const out = {
-      ...it,
-      len,
-      offset: acc,
-      pct: (it.value / total.value) * 100,
-    }
-    acc += len
-    return out
-  })
-})
+
+function pct(v: number): string {
+  return `${((v / total.value) * 100).toFixed(1)}%`
+}
+
+const option = computed<EChartOption>(() => ({
+  tooltip: { trigger: 'item' },
+  series: [
+    {
+      type: 'pie',
+      radius: ['58%', '76%'],
+      center: ['50%', '50%'],
+      avoidLabelOverlap: true,
+      label: { show: false },
+      labelLine: { show: false },
+      data: props.items.map((it) => ({
+        name: it.label,
+        value: it.value,
+        itemStyle: { color: it.color },
+      })),
+    },
+  ],
+  graphic: [
+    {
+      type: 'text',
+      left: 'center',
+      top: '42%',
+      style: {
+        text: String(total.value),
+        fontSize: 21,
+        fontWeight: 700,
+        fill: '#101a29',
+        textAlign: 'center',
+      },
+    },
+    {
+      type: 'text',
+      left: 'center',
+      top: '54%',
+      style: {
+        text: props.unit,
+        fontSize: 10,
+        fill: '#8b9bb0',
+        textAlign: 'center',
+      },
+    },
+  ],
+}))
 </script>
 
 <style scoped>
@@ -72,9 +85,8 @@ const arcs = computed(() => {
   gap: 14px;
   align-items: center;
 }
-.donut > svg {
+.donut__chart {
   width: 150px;
-  height: 150px;
   flex: 0 0 150px;
 }
 .donut__legend {

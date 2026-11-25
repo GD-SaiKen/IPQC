@@ -1,74 +1,11 @@
 <template>
-  <div class="ipqc-chart">
-    <svg :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="ariaLabel">
-      <line
-        v-for="t in ticks"
-        :key="`g${t.i}`"
-        :x1="P.l"
-        :y1="t.y"
-        :x2="W - P.r"
-        :y2="t.y"
-        stroke="#eef2f8"
-        stroke-width="1"
-      />
-      <text
-        v-for="t in ticks"
-        :key="`t${t.i}`"
-        :x="P.l - 7"
-        :y="t.y + 3.4"
-        text-anchor="end"
-        font-size="9.5"
-        fill="#a8b6c7"
-      >{{ t.label }}</text>
-      <g v-for="s in series" :key="s.name">
-        <polygon
-          v-if="s.area && points(s.data).length"
-          :points="areaPoints(s.data)"
-          :fill="s.color"
-          opacity=".07"
-        />
-        <polyline
-          :points="points(s.data)"
-          fill="none"
-          :stroke="s.color"
-          stroke-width="2"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-        />
-        <circle
-          v-for="(v, i) in s.data"
-          v-show="v != null"
-          :key="`${s.name}-${i}`"
-          :cx="xAt(i)"
-          :cy="yAt(v)"
-          r="2.7"
-          fill="#fff"
-          :stroke="s.color"
-          stroke-width="1.8"
-        >
-          <title>{{ labels[i] }} · {{ s.name }}：{{ v }}</title>
-        </circle>
-      </g>
-      <text
-        v-for="(l, i) in labels"
-        :key="`x${i}`"
-        :x="xAt(i)"
-        :y="H - 7"
-        text-anchor="middle"
-        font-size="9.5"
-        fill="#8b9bb0"
-      >{{ l }}</text>
-    </svg>
-    <div v-if="series.length > 1" class="ipqc-chart__legend">
-      <span v-for="s in series" :key="s.name">
-        <i :style="{ background: s.color }" />{{ s.name }}
-      </span>
-    </div>
-  </div>
+  <Echart :option="option" :height="chartHeight" />
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import Echart from '@/components/echart/echart.vue'
+import type { EChartOption } from '@/components/echart/echart.vue'
 
 export interface LineSeries {
   name: string
@@ -88,74 +25,53 @@ const props = withDefaults(
   { height: 238, width: 880, max: 0 }
 )
 
-const W = computed(() => props.width)
-const H = computed(() => props.height)
-const P = { l: 34, r: 12, t: 12, b: 26 }
-const iw = computed(() => W.value - P.l - P.r)
-const ih = computed(() => H.value - P.t - P.b)
-const maxV = computed(() => {
+const chartHeight = computed(() => `${props.height}px`)
+
+const option = computed<EChartOption>(() => {
   const vals = props.series.flatMap((s) =>
     s.data.filter((v): v is number => v != null)
   )
-  return props.max || Math.max(1, ...(vals.length ? vals : [1]))
+  const yMax = props.max || Math.max(1, ...(vals.length ? vals : [1]))
+
+  return {
+    tooltip: { trigger: 'axis' },
+    legend:
+      props.series.length > 1
+        ? { bottom: 0, textStyle: { fontSize: 11, color: '#46586e' } }
+        : undefined,
+    grid: {
+      left: 8,
+      right: 12,
+      top: 16,
+      bottom: props.series.length > 1 ? 28 : 8,
+      containLabel: true,
+    },
+    xAxis: {
+      type: 'category',
+      data: props.labels,
+      boundaryGap: false,
+      axisLabel: { fontSize: 10, color: '#8b9bb0' },
+      axisLine: { lineStyle: { color: '#eef2f8' } },
+      axisTick: { show: false },
+    },
+    yAxis: {
+      type: 'value',
+      max: yMax > 0 ? yMax : undefined,
+      minInterval: 1,
+      axisLabel: { fontSize: 10, color: '#a8b6c7' },
+      splitLine: { lineStyle: { color: '#eef2f8' } },
+    },
+    series: props.series.map((s) => ({
+      name: s.name,
+      type: 'line' as const,
+      showSymbol: true,
+      symbolSize: 6,
+      connectNulls: false,
+      lineStyle: { width: 2, color: s.color },
+      itemStyle: { color: '#fff', borderColor: s.color, borderWidth: 2 },
+      areaStyle: s.area ? { color: s.color, opacity: 0.07 } : undefined,
+      data: s.data,
+    })),
+  }
 })
-const ariaLabel = computed(
-  () => `折线图：${props.series.map((s) => s.name).join('、')}`
-)
-const ticks = computed(() =>
-  [0, 1, 2, 3, 4].map((k) => ({
-    i: k,
-    y: P.t + (ih.value * k) / 4,
-    label: String(Math.round(maxV.value * (1 - k / 4))),
-  }))
-)
-
-function xAt(i: number): number {
-  return props.labels.length > 1
-    ? P.l + (iw.value * i) / (props.labels.length - 1)
-    : P.l + iw.value / 2
-}
-function yAt(v: number | null): number {
-  return P.t + ih.value - (ih.value * (v ?? 0)) / maxV.value
-}
-function points(data: (number | null)[]): string {
-  return data
-    .map((v, i) => (v == null ? '' : `${xAt(i)},${yAt(v)}`))
-    .filter(Boolean)
-    .join(' ')
-}
-function areaPoints(data: (number | null)[]): string {
-  const pts = data
-    .map((v, i) => (v == null ? '' : `${xAt(i)},${yAt(v)}`))
-    .filter(Boolean)
-  if (!pts.length) return ''
-  return `${P.l},${P.t + ih.value} ${pts.join(' ')} ${xAt(data.length - 1)},${P.t + ih.value}`
-}
 </script>
-
-<style scoped>
-.ipqc-chart svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.ipqc-chart__legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 6px;
-  font-size: 11.5px;
-  color: #46586e;
-}
-.ipqc-chart__legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.ipqc-chart__legend i {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  display: inline-block;
-}
-</style>

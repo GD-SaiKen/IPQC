@@ -82,9 +82,6 @@
         </div>
 
         <div class="topbar-right">
-          <el-button v-if="!boardMode" text @click="toggleAgentPanel">
-            {{ agent.open ? '收起助手' : '质量助手' }}
-          </el-button>
           <div class="ws-chips">
             <button
               v-for="w in chipList"
@@ -109,6 +106,18 @@
             @click="onPrint"
           >
             <el-icon :size="18"><Printer /></el-icon>
+          </button>
+          <button
+            v-if="!boardMode"
+            type="button"
+            class="icon-btn agent-toggle"
+            :class="{ 'is-active': isAgentOpen }"
+            :title="isAgentOpen ? '收起质量助手' : '打开质量助手'"
+            :aria-label="isAgentOpen ? '收起质量助手' : '打开质量助手'"
+            :aria-pressed="isAgentOpen"
+            @click="toggleAgentPanel"
+          >
+            <el-icon :size="18"><ChatDotRound /></el-icon>
           </button>
           <el-dropdown v-if="authState.user" trigger="hover" @command="onUserCommand">
             <button type="button" class="user-menu-trigger" aria-label="打开用户菜单">
@@ -144,16 +153,16 @@
         </div>
       </header>
 
-      <div class="workspace" :class="{ 'with-agent': agent.open && layoutWide }">
+      <div class="workspace" :class="{ 'with-agent': isAgentOpen && layoutWide }">
         <main class="view">
           <router-view />
         </main>
-        <QualityAgent v-if="agent.open && layoutWide" @close="closeAgentPanel" />
+        <QualityAgent v-if="isAgentOpen && layoutWide" @close="closeAgentPanel" />
       </div>
       <el-drawer
         v-model="agentDrawer"
         :with-header="false"
-        size="360px"
+        :size="`${agentPanelWidth}px`"
         append-to-body
         class="quality-agent-drawer"
       >
@@ -164,9 +173,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowDown, ArrowLeft, Expand, Fold, Printer, SwitchButton } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowLeft, ChatDotRound, Expand, Fold, Printer, SwitchButton } from '@element-plus/icons-vue'
 
 import { buildIpqcMenuGroups, isMenuItemActive } from './menu'
 import type { NavItem } from './menu'
@@ -181,10 +190,11 @@ import { useIpqcStore } from '@/stores/ipqc'
 import { authState, setAuthUser } from '@/stores/auth'
 import { logout } from '@/api/auth'
 import { resetAuthResolved } from '@/router'
-import QualityAgent from '@/components/quality-agent/quality-agent.vue'
 import { provideQualityAgent } from '@/components/quality-agent/use-quality-agent'
+import { useAgentPanelWidth } from '@/composables/use-agent-panel-width'
 
 const APP_NAME = '品质保证部 · IPQC 智能工作台'
+const QualityAgent = defineAsyncComponent(() => import('@/components/quality-agent/quality-agent.vue'))
 
 const route = useRoute()
 const router = useRouter()
@@ -194,6 +204,8 @@ const { pageTitle: livePageTitle } = usePageTitle()
 const { enterWorkshop, backToBoard } = useWorkshopRoute()
 const boardMode = ref(false)
 const agent = provideQualityAgent()
+const isAgentOpen = computed(() => agent.open.value)
+const { width: agentPanelWidth } = useAgentPanelWidth()
 const layoutWide = ref(typeof window !== 'undefined' ? window.matchMedia('(min-width: 1120px)').matches : true)
 const agentDrawer = computed({
   get: () => agent.open.value && !layoutWide.value,
@@ -797,6 +809,12 @@ onBeforeUnmount(() => {
     background: #f8fafc;
     color: #1f2733;
     border-color: #cfd8e6;
+  }
+
+  &.is-active {
+    background: #eaf1fd;
+    color: #3b6fe0;
+    border-color: #3b6fe0;
   }
 }
 

@@ -1,68 +1,53 @@
 import { notifySessionExpired } from '@/stores/auth'
+import { request } from '@/utils/request'
+import type { WorkshopFilter } from '@/domain/ipqc/types'
 
 export interface AgentRunContext {
   routeName: string
-  workshopKey: string
+  workshopKey: WorkshopFilter
   boardMonth: number
-  referencedRowId?: string
-  previousFilters?: {
-    startDate: string
-    endDate: string
-    workshopKey: string
-    partNumber?: string
-    inspectionItem?: string
-    stage?: string
-    result?: 'OK' | 'NG'
-  }
+}
+
+export interface AgentFilters {
+  startDate: string
+  endDate: string
+  workshopKey: string
+  partNumber?: string
+  inspectionItem?: string
+  stage?: string
+  result?: 'OK' | 'NG'
 }
 
 export interface CreateAgentRunInput {
+  conversationId: string
+  clientRequestId: string
   message: string
   context: AgentRunContext
-  history?: Array<{ role: 'user' | 'assistant'; content: string }>
 }
 
-export type AgentSseEvent = {
-  type: string
-  data: unknown
-}
+export type AgentSseEvent = { id: number; type: string; data: unknown }
 
 function apiBase(): string {
   const base = import.meta.env.BASE_URL ?? '/'
-  const normalized = base.endsWith('/') ? base.slice(0, -1) : base
-  return `${normalized}/api`
+  return base.replace(/\/$/, '') + '/api'
 }
 
-export async function createAgentRun(input: CreateAgentRunInput): Promise<{ id: string }> {
-  const res = await fetch(`${apiBase()}/agent-runs`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  })
-  const body = await res.json().catch(() => null)
-  if (res.status === 401) {
-    notifySessionExpired()
-    throw new Error('请先登录')
-  }
-  if (!res.ok || !body || body.code !== 200) {
-    const message = typeof body?.message === 'string' ? body.message : '助手请求失败'
-    throw new Error(message)
-  }
-  return body.data as { id: string }
+export function createAgentRun(input: CreateAgentRunInput): Promise<{ id: string }> {
+  return request.post('/agent-runs', input)
 }
 
 export function parseSseBlock(block: string): AgentSseEvent | null {
-  const lines = block.split('\n')
+  let id = 0
   let type = 'message'
   const dataLines: string[] = []
-  for (const line of lines) {
-    if (line.startsWith('event:')) type = line.slice(6).trim()
-    else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
+  for (const line of block.split(/\r?\n/)) {
+    if (line.startsWith('id:')) id = Number(line.slice(3).trim())
+    else if (line.startsWith('event:')) type = line.slice(6).trim()
+    else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''))
   }
-  if (!dataLines.length) return null
+  if (!dataLines.length || !Number.isSafeInteger(id) || id < 0) return null
   try {
-    return { type, data: JSON.parse(dataLines.join('\n')) }
+    return { id, type, data: JSON.parse(dataLines.join('\n')) }
   } catch {
     return null
   }
@@ -77,13 +62,12 @@ export async function* readSseEvents(
     const { done, value } = await reader.read()
     if (done) break
     buffer += decoder.decode(value, { stream: true })
-    let split = buffer.indexOf('\n\n')
-    while (split >= 0) {
-      const chunk = buffer.slice(0, split)
-      buffer = buffer.slice(split + 2)
-      const event = parseSseBlock(chunk)
+    let separator = /\r?\n\r?\n/.exec(buffer)
+    while (separator) {
+      const event = parseSseBlock(buffer.slice(0, separator.index))
+      buffer = buffer.slice(separator.index + separator[0].length)
       if (event) yield event
-      split = buffer.indexOf('\n\n')
+      separator = /\r?\n\r?\n/.exec(buffer)
     }
   }
 }
@@ -92,50 +76,37 @@ export async function subscribeAgentRun(
   id: string,
   signal: AbortSignal,
   onEvent: (event: AgentSseEvent) => void,
+  afterEventId = 0,
 ): Promise<void> {
-  const res = await fetch(`${apiBase()}/agent-runs/${encodeURIComponent(id)}/events`, {
+  const res = await fetch(apiBase() + '/agent-runs/' + encodeURIComponent(id) + '/events', {
     credentials: 'include',
     signal,
-    headers: { Accept: 'text/event-stream' },
+    headers: { Accept: 'text/event-stream', 'Last-Event-ID': String(afterEventId) },
   })
   if (res.status === 401) {
     notifySessionExpired()
     throw new Error('请先登录')
   }
-  if (!res.ok || !res.body) {
+  if (!res.ok || !res.body || !res.headers.get('content-type')?.includes('text/event-stream')) {
     const body = await res.json().catch(() => null)
-    const message = typeof body?.message === 'string' ? body.message : '无法连接助手'
-    throw new Error(message)
+    throw new Error(typeof body?.message === 'string' ? body.message : '无法连接助手')
   }
   const reader = res.body.getReader()
   try {
     for await (const event of readSseEvents(reader)) {
       onEvent(event)
+      if (event.type === 'completed' || event.type === 'runFailed') return
     }
-  } catch (error) {
-    if (signal.aborted) return
-    throw error
+    if (!signal.aborted) throw new Error('连接中断，已保留当前回复')
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
   }
 }
 
-export async function updateAgentWritePreview(
+export function updateAgentWritePreview(
   id: string,
   decision: 'confirm' | 'cancel',
 ): Promise<{ id: string; updated: true }> {
-  const res = await fetch(`${apiBase()}/agent-write-previews/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ decision }),
-  })
-  const body = await res.json().catch(() => null)
-  if (res.status === 401) {
-    notifySessionExpired()
-    throw new Error('请先登录')
-  }
-  if (!res.ok || !body || body.code !== 200) {
-    const message = typeof body?.message === 'string' ? body.message : '预览操作失败'
-    throw new Error(message)
-  }
-  return body.data as { id: string; updated: true }
+  return request.patch('/agent-write-previews/' + encodeURIComponent(id), { decision })
 }

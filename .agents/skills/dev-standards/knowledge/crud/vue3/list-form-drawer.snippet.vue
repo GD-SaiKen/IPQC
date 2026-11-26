@@ -14,7 +14,6 @@
         v-model="formModel"
         :sections="formSections"
         label-width="112px"
-        label-position="right"
       />
     </div>
     <div class="list-form-drawer__footer">

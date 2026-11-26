@@ -1,0 +1,36 @@
+/**
+ * 部署机升级骨架。完整版（备份、migrate、健康检查）从 data-hub deploy/up.mjs 拷贝。
+ * 用法：node deploy/up.mjs [--no-backup]
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const deployDir = path.dirname(fileURLToPath(import.meta.url));
+const outDir = path.join(deployDir, 'out');
+const tarName = '<project>-images.tar';
+
+function run(command, args, cwd) {
+  const r = spawnSync(command, args, { cwd, stdio: 'inherit', shell: false });
+  if (r.status !== 0) process.exit(r.status ?? 1);
+}
+
+for (const f of [tarName, 'docker-compose.yml', '.env']) {
+  if (!fs.existsSync(path.join(outDir, f))) {
+    console.error(`缺少 out/${f}`);
+    process.exit(1);
+  }
+}
+
+run('docker', ['load', '-i', tarName], outDir);
+run(
+  'docker',
+  ['compose', 'up', '-d', '--pull', 'never', '--force-recreate', '--remove-orphans'],
+  outDir,
+);
+
+// TODO: 等待 postgres → docker compose exec api npx prisma migrate deploy
+// TODO: 等待 health
+
+console.log('升级完成。详见 deploy/README.md');

@@ -301,3 +301,12 @@ git merge --ff-only origin/<开发线>
 有 `dev` 时，只有 `git merge-base --is-ancestor origin/main HEAD` 失败才先把 `origin/main` 合并进 `dev`。正常情况下它应当一直成功，不必每次提交都合并 `main`。
 
 推送只在明确要求时进行。远端拒绝时重新 fetch 并对齐，不要 force push。
+
+## 7. Docker 离线部署（仓库落点）
+
+全栈 monorepo 若走 **内网 Docker Desktop** 发版，目录与打包阶段以 [docker.md](docker.md) 为准，不在本节重复。仓库侧最小约定：
+
+- 运维说明书在 **`deploy/README.md`**（端口、密钥、`upgrade` 命令）；skill 只定义通用形状。
+- **`deploy/.env`**、**`deploy/out/`**、**`deploy/backups/`** 不入库；`.env.example` 提交且无真实密钥。
+- 根 `package.json` 暴露 `deploy:pack`（及可选 `upgrade`），实现放在 `deploy/*.mjs`。
+- 发版边界仍遵守 §6 分支快进；`pack.mjs` 可记录 `git rev-parse HEAD` 写入 `out/manifest.json`。

@@ -1,0 +1,72 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const deployDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.dirname(deployDir);
+const outDir = path.join(deployDir, 'out');
+const envFile = path.join(deployDir, '.env');
+const project = '<project>';
+const tarName = `${project}-images.tar`;
+
+function run(command, args, cwd = repoRoot) {
+  console.log(`\n> ${[command, ...args].join(' ')}\n`);
+  const r = spawnSync(command, args, { cwd, stdio: 'inherit', shell: false });
+  if (r.status !== 0) process.exit(r.status ?? 1);
+}
+
+function dockerImageExists(ref) {
+  return spawnSync('docker', ['image', 'inspect', ref], { stdio: 'ignore' }).status === 0;
+}
+
+function ensureDockerImage(ref) {
+  if (dockerImageExists(ref)) {
+    console.log(`\n本机已有镜像 ${ref}，跳过 pull。\n`);
+    return;
+  }
+  run('docker', ['pull', ref]);
+}
+
+function assertEnv() {
+  if (!fs.existsSync(envFile)) {
+    console.error(`缺少 deploy/.env，请从 deploy/.env.example 复制并填写必填密钥。`);
+    process.exit(1);
+  }
+  // TODO: 项目白名单校验（主密钥非占位、长度等）
+}
+
+function useProjectTempDirIfWindows() {
+  if (process.platform !== 'win32') return;
+  const tmpDir = path.join(repoRoot, '.cache', 'esbuild-tmp');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  process.env.TMP = tmpDir;
+  process.env.TEMP = tmpDir;
+}
+
+assertEnv();
+fs.mkdirSync(outDir, { recursive: true });
+
+ensureDockerImage('postgres:16');
+ensureDockerImage('node:22-alpine');
+ensureDockerImage('nginx:1.27-alpine');
+
+useProjectTempDirIfWindows();
+
+console.log('\n=== 打包前：test + build ===\n');
+run('pnpm', ['run', 'test']);
+run('pnpm', ['run', 'build']);
+
+run('docker', ['build', '--pull=false', '-f', 'apps/api/Dockerfile', '-t', `${project}-api:latest`, repoRoot]);
+run('docker', ['build', '--pull=false', '-f', 'apps/web/Dockerfile', '-t', `${project}-web:latest`, repoRoot]);
+
+const images = ['postgres:16', `${project}-api:latest`, `${project}-web:latest`];
+const tarPath = path.join(outDir, tarName);
+if (fs.existsSync(tarPath)) fs.unlinkSync(tarPath);
+run('docker', ['save', '-o', tarPath, ...images]);
+
+fs.copyFileSync(path.join(deployDir, 'docker-compose.yml'), path.join(outDir, 'docker-compose.yml'));
+fs.copyFileSync(envFile, path.join(outDir, '.env'));
+
+console.log('\n打包完成：', outDir);
+console.log('请把整个 deploy 文件夹拷到部署机，执行 deploy/README.md 中的 upgrade。');

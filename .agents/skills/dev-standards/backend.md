@@ -15,9 +15,9 @@ HTTP → 接入层 → 领域层 → 数据访问层
 |----|------|--------|
 | **接入层** | 路由、解析参数、鉴权标记、读写 Cookie/Header、把领域结果原样返回 | 业务规则、拼 SQL、哈希密码、手写响应信封 |
 | **领域层** | 校验与编排、事务、软删、唯一冲突转成可读错误、决定返回哪份字段 | HTTP 状态码表、Swagger、框架响应包装 |
-| **数据访问层** | 按条件读写存储、限定查询字段 | 对外 HTTP、跨模块编排 |
+| **数据访问层** | 按条件读写存储、限定查询字段（`select` / `where`），不把密码等敏感列带出查询 | 对外 HTTP、跨模块编排 |
 
-- 常规增删改查：领域层直接使用本模块的数据访问入口即可，不必为每个模块再包一层仓储。
+- 常规增删改查：领域层直接注入共享的 ORM 客户端（Nest 下为 `PrismaService`）访问本域表即可，**不必**为每个模块再包一层 `*.repository.ts`。
 - **需要替换实现，或要实现共享库里的接口**时，再单独做仓储（例如按登录名取用户、登录成功回写 IP）。
 - 模块之间只调用对方的**领域层**（或共享库已导出的服务）。禁止注入对方的仓储，禁止在本模块里直接改对方的表。
 
@@ -29,26 +29,27 @@ HTTP → 接入层 → 领域层 → 数据访问层
 
 本节目录适用于 **TypeScript** 应用。Go 的包布局与 `*_test.go` 见 [go.md](go.md)，不要把 Go 测试放进 `__test__/`。
 
-应用根目录（单应用即包根，monorepo 即 `apps/<app>/`）**不**再套一层 `src`。
+应用包根（monorepo 即 `apps/<app>/`）。**Nest 默认**可编译业务在 **`src/`**：`main.ts`、`app.module.ts`、`common/`、`modules/<domain>/`；**`__test__/`** 与 `src/` 并列，镜像 `src/` 内相对路径（见 [nest.md](nest.md) §2）。
 
 ```text
 apps/<app>/
-├── main.ts
-├── app.module.ts          # 名称随应用
-├── common/                # 分页、信封、操作结果等，跨模块复用
-├── modules/<domain>/      # 业务模块，一领域一目录
-└── __test__/              # 测试；子路径与被测文件一一对应
+├── src/
+│   ├── main.ts
+│   ├── app.module.ts
+│   ├── generated/         # Prisma Client 等（gitignore）
+│   ├── common/
+│   └── modules/<domain>/
+└── __test__/              # 对应 src/modules/... 与 src/common/...
 ```
 
-被测文件与测试文件只差 `__test__/` 前缀和 `.test.ts` 后缀：
+被测与测试：省略 `src/` 前缀对齐子路径，差 `__test__/` 与 `.test.ts`：
 
 | 被测 | 测试 |
 |------|------|
-| `modules/user/user.service.ts` | `__test__/modules/user/user.service.test.ts` |
-| `modules/user/dto/create-user.dto.ts` | `__test__/modules/user/dto/create-user.dto.test.ts` |
-| `common/utils/pagination.ts` | `__test__/common/utils/pagination.test.ts` |
+| `src/modules/user/user.service.ts` | `__test__/modules/user/user.service.test.ts` |
+| `src/common/utils/pagination.ts` | `__test__/common/utils/pagination.test.ts` |
 
-新建测试只放 `__test__/`。不要在 `modules/` 或 `common/` 旁边新建 `*.test.ts`，也不要再使用 `test/` 目录做单元测试。
+新建测试只放 `__test__/`。不要在 `src/` 内旁路新建 `*.test.ts`。
 
 ## 3. 一个业务模块里有什么
 
@@ -59,12 +60,32 @@ apps/<app>/
 | 模块装配 | 注册接入层与领域层；需要被别的模块调用时导出领域层 |
 | 接入 | 本资源的路由与入参 |
 | 领域 | 创建、列表、详情、更新、删除 |
-| 入参模型 | 创建、部分更新、列表筛选（含分页） |
-| 出参模型 | 列表项、列表（含 total/page/pageSize）、详情；只描述返回字段 |
+| 入参模型 | 放在子目录 **`dto/`**：创建、部分更新、列表筛选（含分页）、动作入参（如刷新令牌） |
+| 出参模型 | 放在子目录 **`vo/`**：列表项、分页体、详情、登录结果等；描述 **`data` 内的业务形状** |
 
 筛选入参继承公共分页（`page`、`pageSize`）。部分更新是创建入参的可选子集，不复制一整份字段定义。
 
+### 3.1 DTO 与 VO（入参 / 出参边界）
+
+| 类型 | 目录与命名 | 校验与文档 | 谁用 |
+|------|------------|------------|------|
+| **DTO** | `modules/<domain>/dto/<name>.dto.ts` | `class-validator` + `@ApiProperty`（Swagger 展示请求体/查询） | 接入层 `@Body()` / `@Query()`；领域层 **`import type`**，只消费已校验数据 |
+| **VO** | `modules/<domain>/vo/<name>.vo.ts` | **`@ApiProperty` / `@ApiPropertyOptional`**；可空字段标 `nullable: true` | Swagger 的 `@ApiOkResponseWrapped(XxxVo)`；领域层 **返回值类型** 与组装结果对齐 VO 字段（仍为普通对象，不必 `new` 类实例） |
+
+约定：
+
+- **DTO** 管「写进来什么」：**DTO 不进响应体**，不为出参复用 DTO 类。
+- **VO** 管「`data` 里是什么」：列表分页体可用 `XxxListResponseVo`（含 `list` / `total` / `page` / `pageSize`）；写操作用 `UpdatedVo` / `DeletedVo` / `OkVo` 或 `common/dto` 里的操作结果型（见 [nest.md](nest.md)）。
+- **动作专用出参**（登录、刷新令牌）单独建 VO（如 `login-result.vo.ts`），不要与 CRUD 详情 VO 硬合并。
+- 遗留路由若信封与 [SKILL.md](SKILL.md) 默认顺序不同（如 `message: success` / `msg: 操作成功`），在 OpenAPI 上用 `ApiOkResponseWrapped(..., legacy: true)` 如实记录；实现上用路由元数据区分，见 [nest.md](nest.md) §6。
+
+**探针、流式、裸 JSON**：不经过统一成功信封的路由**不建 VO**；接入层用 `@SkipResponseWrap()` 或协议元数据，Swagger 按真实 `Content-Type` 与响应体文档化（见 [nest.md](nest.md)）。
+
+Nest 文件级约定见 [nest.md](nest.md) §2、§5。
+
 鉴权、上传、跨模块编排可以在同一模块里增加常量、守卫、装饰器，不必套进 CRUD 清单。
+
+**复合领域**：对外仍是一个 `modules/<domain>/` 与一个模块装配文件；目录内按业务线分子文件夹（共享传输 / 凭证放 `core/`，各线 `controller` + `service` + `dto/`）。不把每条线注册成独立 Nest Module，除非要跨应用复用。Nest 文件级约定见 [nest.md](nest.md) §2.1。
 
 ## 4. 领域层返回的业务载荷
 

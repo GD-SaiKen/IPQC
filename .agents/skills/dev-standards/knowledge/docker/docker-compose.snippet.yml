@@ -1,0 +1,38 @@
+name: <project>
+
+services:
+  postgres:
+    image: postgres:16
+    pull_policy: never
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  api:
+    image: <project>-api:latest
+    pull_policy: never
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://app:app@postgres:5432/app_db
+      PORT: "3000"
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  web:
+    image: <project>-web:latest
+    pull_policy: never
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+    name: <project>-pgdata

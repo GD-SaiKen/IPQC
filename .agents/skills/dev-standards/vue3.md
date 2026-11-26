@@ -5,7 +5,7 @@
 ## 1. 硬约束
 
 - TypeScript；SFC 使用 `<script setup lang="ts">` 或组合式 API + `defineComponent`，与仓库现有风格一致。  
-- 构建常见为 **Vite**；路由 `vue-router@4`，默认 **history**（部署需 fallback 配置）。  
+- 构建常见为 **Vite**；路由 `vue-router@4`，默认 **history**（生产 Docker/nginx 用 `try_files` fallback，见 [docker.md](docker.md) §4.4）。  
 - UI：Element Plus、Naive UI 等以项目 `package.json` 为准，不混用 Element UI 2。  
 - **独立 mobile 包**（`vant` + 底栏 Tab）叠加 [vant.md](vant.md)；IndexedDB → [indexeddb.md](indexeddb.md)；PWA 安装 → [pwa-install.md](pwa-install.md)；可拷贝源码见 [`knowledge/`](knowledge/)。
 
@@ -122,6 +122,7 @@ src/views/<page-kebab>/
 - 副作用（请求、订阅）在 `onMounted` / `onUnmounted`（或 `onBeforeUnmount`）成对清理。  
 - 加载态：`aria-busy`、`role="status"` 等与 Element Plus 骨架配合时，保持可访问名称（中文 `aria-label`）。  
 - **HTTP**：axios 封装在 `src/utils/request.ts`，业务请求在 `src/api/<module>.ts`；REST 动词与分层见 [http-client.md](http-client.md)。`main.ts` 注入 Element Plus 对应的 feedback 适配器，**勿**在 `request.ts` 内直接 `import` `ElMessage`。
+- **测试 / 试连 / 探测按钮**：`useThrottledAsync` / `createKeyedThrottledAsync`（互斥 + 默认 800ms 冷却），见 [throttled-async.md](throttled-async.md) 与 `knowledge/vue3/use-throttled-async.ts`。
 
 ### 3.6 与 engineering 命名表的关系
 

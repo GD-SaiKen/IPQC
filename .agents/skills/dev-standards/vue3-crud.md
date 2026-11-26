@@ -114,7 +114,11 @@ function onFieldChange(field: FormField, val: any) {
 }
 ```
 
-- 校验自己实现（`validate()` + `fieldErrors` 传给 `el-form-item` 的 `:error`），因为 schema 里的 `rules` 是普通对象、不是 `el-form` 需要的 `FormItemRule`。`validate()` 返回 `Promise<boolean>`，页面 `await` 后决定是否提交。
+- **默认 `labelPosition: 'right'`**（与 EP、列表抽屉一致）；页面**不必**再写 `label-position`，只设 `label-width` 即可。原生 `el-form` 亦同（EP 默认即为 `right`）。
+- **校验**：各字段 `rules` 由 `formRules` 汇总到 **`el-form :rules`**，表单项只绑 `prop` + `:label`（官方案例）；`normalizeRules` 补默认 `trigger: 'blur'`。`validate()` 仍 `defineExpose`，返回 `Promise<boolean>`。
+- **标签**：优先 `el-form-item` 的 **`label` 属性**；仅 `field.tip` 时用 `#label` 插槽。不要自绘必填星号，不要给 `.el-form-item__label` 叠 `justify-content` 等破坏 EP 星号与对齐的样式。
+- **单列**：`section.cols === 1` 时根节点加 `form-section-body--single-col`，**统一 `el-col` 左右 padding 为 0**；否则多字段挤在同一 `el-row` 时，从第二行起会相对第一行内缩约 10px（与有无星号无关）。
+- `fieldErrors` 仍可传给 `el-form-item` 的 `:error`（服务端字段级错误）。
 - `defineExpose({ validate, getModel, clearErrors })`。
 - 折叠分区用 `reactive` 的 `collapsedMap`（index → boolean），`sections` 变化时 `watch(..., { immediate: true })` 重置，不要用 `ref` 数组下标。
 
@@ -244,8 +248,7 @@ onMounted(() => void load())
 <el-drawer v-model="drawerVisible" title="编辑" direction="rtl" size="480px"
   class="list-form-drawer" destroy-on-close>
   <div class="list-form-drawer__body">
-    <Form ref="formRef" v-model="formModel" :sections="sections"
-      label-width="112px" label-position="right" />
+    <Form ref="formRef" v-model="formModel" :sections="sections" label-width="120px" />
   </div>
   <div class="list-form-drawer__footer">
     <el-button @click="drawerVisible = false">取消</el-button>
@@ -269,6 +272,8 @@ onMounted(() => void load())
 | 空表不居中 | 没设 `emptyFill`，或 `body-wrapper` 没有 `flex: 1` |
 | `withDefaults` 报数组类型错 | 数组 / 对象默认值没写工厂函数 |
 | 表单输入不生效 | 直接改 `props.modelValue[prop]`，应 `emit('update:modelValue', 新对象)` |
+| 抽屉里第二行起 label/输入整体内缩 | 单列 `cols: 1` 却多 `el-col` 在同一 `el-row`；首列 `padding-left: 0`、其余 10px——用 `form-section-body--single-col` 或避免该 padding 策略 |
+| 有/无必填星号时标签列对不齐 | 先查 **el-col 不对称 padding**，不要用透明星号占位；对齐交给 EP 默认星号 |
 
 ## 7. 验证
 

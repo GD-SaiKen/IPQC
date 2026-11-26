@@ -1,6 +1,6 @@
 # dev-standards 知识库（可直接拷贝源码）
 
-规范说明见上级目录的 [vant.md](../vant.md)、[indexeddb.md](../indexeddb.md)、[pwa-install.md](../pwa-install.md)、[admin-shell.md](../admin-shell.md)、[crud.md](../crud.md)、[echarts.md](../echarts.md)、[inline-editable-table.md](../inline-editable-table.md)。本目录是**可运行参考实现**，拷贝到新仓库后改 `@/` 路径、应用名、DB 名、业务类型即可。
+规范说明见上级目录的 [vant.md](../vant.md)、[indexeddb.md](../indexeddb.md)、[pwa-install.md](../pwa-install.md)、[admin-shell.md](../admin-shell.md)、[crud.md](../crud.md)、[echarts.md](../echarts.md)、[inline-editable-table.md](../inline-editable-table.md)、[docker.md](../docker.md)。本目录是**可运行参考实现**，拷贝到新仓库后改 `@/` 路径、应用名、DB 名、业务类型即可。
 
 内容分两类，互不重叠：
 
@@ -19,6 +19,7 @@
 8. **列表页 CRUD**（桌面端，后做）→ `knowledge/crud/vue3/` 或 `knowledge/crud/vue2/` → `src/components/crud/`  
 9. **看板图表**（与 CRUD 看板页配合）→ `knowledge/echarts/vue3/` → `src/components/echart|chart-card|charts-panel/`
 10. **行内编辑表**（台账 / 明细改数）→ 读 `knowledge/inline-editable-table/`，再从 **IPQC** 拷贝 `ipqc-data-grid` 与 composable
+11. **Docker 离线部署**（桌面全栈 monorepo）→ `knowledge/docker/` + 项目 `deploy/README.md`（完整 backup/rollback 从 **data-hub** `deploy/` 拷贝）
 
 ## 目录索引
 
@@ -37,6 +38,7 @@
 | [echarts/vue3/](echarts/vue3/) | `components/echart/`、`chart-card/`、`charts-panel/` | [echarts.md](../echarts.md)、[vue3-echarts.md](../vue3-echarts.md) |
 | [inline-editable-table/vue3/](inline-editable-table/vue3/) | 类型 + 页面片段；完整组件见 IPQC | [inline-editable-table.md](../inline-editable-table.md)、[vue3-inline-editable-table.md](../vue3-inline-editable-table.md) |
 | [vue3/](vue3/) | `utils/throttle.ts`、`utils/debounce.ts`、`composables/use-throttled-async.ts` | [throttled-async.md](../throttled-async.md) |
+| [docker/](docker/) | Dockerfile / nginx / compose / `pack.mjs` 片段 | [docker.md](../docker.md) |
 
 `admin-shell/` 与 `crud/` 的骨架都**不含移动端适配**，移动 H5 走 Vant 那套，两套不复用。壳层与列表页也不重叠：壳管「页面放在哪」，CRUD 管「列表长什么样」。`echarts/` 只管 KPI 下折叠图表区，不含 `KpiBoard` 与 `dashboard-page-layout` mixin。
 

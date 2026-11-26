@@ -387,7 +387,7 @@ router.afterEach((to) => {
 契约见 [admin-shell.md](admin-shell.md) 列表节、[crud.md](crud.md) §5.5–5.6。
 
 - 二元状态：`Table` 的 `#col-<prop>` + `el-switch`（`inline-prompt`）
-- 编辑/新建：`el-drawer` + `Form`，`label-position="right"`，引入 `list-form-drawer.scss`
+- 编辑/新建：`el-drawer` + `Form`（默认右对齐标签列，传 `label-width` 即可），引入 `list-form-drawer.scss`
 
 ## 10. 验证
 

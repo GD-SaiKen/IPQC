@@ -5,7 +5,7 @@ import { ElMessage } from 'element-plus'
 import {
   createAgentConversation, getAgentConversation, getCurrentAgentConversation,
   listAgentConversations, updateAgentConversation,
-  type ConversationMessage, type ConversationRun, type ConversationSummary,
+  type ConversationRun, type ConversationSummary,
 } from '@/api/agent-conversations'
 import { createAgentRun, subscribeAgentRun, updateAgentWritePreview, type AgentFilters, type AgentSseEvent } from '@/api/quality-agent'
 import { fetchLedgerRow } from '@/api/ledger'
@@ -17,6 +17,10 @@ import type { WorkshopFilter } from '@/domain/ipqc/types'
 export function applyRunEvent(run: ConversationRun, event: AgentSseEvent): void {
   if (event.id <= run.lastEventId) return
   run.lastEventId = event.id
+  if (event.type === 'replyReset') {
+    run.messages = run.messages.filter((message) => message.type !== 'textDelta')
+    return
+  }
   if (event.type === 'completed') {
     run.status = 'completed'
     return
@@ -99,9 +103,6 @@ function createQualityAgent() {
   const running = computed(() => [...conversations.values()].some((tab) => (
     !tab.interrupted && tab.runs.some((run) => run.status === 'running')
   )))
-  const messages = computed<ConversationMessage[]>(() => activeTab.value?.runs.flatMap((run) => [
-    { id: run.id + ':user', type: 'user', data: { text: run.message } }, ...run.messages,
-  ]) ?? [])
   const scopeLabel = computed(() => {
     const workshop = store.workshop === '全部' ? '全厂' : store.workshop
     return String(route.meta.title ?? route.name) + ' · ' + workshop
@@ -396,7 +397,7 @@ function createQualityAgent() {
   }
 
   return {
-    open, tabs, activeTab, scopeLabel, messages, history, historyTotal, historyLoading, restoring, restored, creating,
+    open, tabs, activeTab, scopeLabel, history, historyTotal, historyLoading, restoring, restored, creating,
     submitting, running, previewBusy, restore, loadHistory, loadConversation, createConversation, selectConversation,
     closeConversation, setDraft, sendMessage, decidePreview, openFaDetail, referenceRow,
   }

@@ -6,6 +6,7 @@ import { AgentWritePreviewsService } from './agent-write-previews.service'
 import { AGENT_RUN_LIMITS, type AgentEventInput, type AgentRunContext, type AgentRunEvent, type CreateAgentRunInput } from './quality-agent-contracts'
 import { contextWorkshopLabel, resolveAgentRunFilters } from './quality-agent-context'
 import { QualityAgentQueryService } from './quality-agent-query.service'
+import { streamQualityAgentReply } from './quality-agent-reply'
 import { QualityAgentRunPersistenceService } from './quality-agent-run-persistence.service'
 import { QualityAgentRuntimeService } from './quality-agent-runtime.service'
 import { createQualityAgentTools } from './quality-agent-tools'
@@ -47,6 +48,8 @@ export class QualityAgentRunsService {
       '你是 IPQC 质量助手，仅处理首件巡检（fa）台账。',
       '查数、分析、生成填写预览必须调用工具；不得编造台账数据，不得声称已写入台账。',
       '用户口头“确认”不能代替预览按钮。',
+      '先执行需要的工具，再简短给出结论。查明细时优先查第一页，界面已展示明细卡片和台账入口，无需反复查同条件或逐条复述；只有用户明确要求时才追加分析。',
+      '先回答用户的具体问题。引用 NG 率时写出 NG 数和统计分母。',
       '当前页面：' + context.routeName + '，车间：' + contextWorkshopLabel(context.workshopKey)
         + '，默认日期：' + (filters ? filters.startDate + ' 至 ' + filters.endDate : '（待用户补充日期范围）'),
       context.referencedRowId ? '用户引用记录：' + context.referencedRowId : '',
@@ -86,14 +89,11 @@ export class QualityAgentRunsService {
     const generate = async () => {
       const prompt = [...run.history, '用户：' + run.message].join('\n\n')
       const stream = await this.runtime.streamRun({ message: prompt }, { tools, instructions: this.instructions(run.context), abortSignal: signal })
-      for await (const text of stream.textStream) {
+      await streamQualityAgentReply(stream.fullStream, async (event) => {
         signal.throwIfAborted()
-        if (!accepting) break
-        if (text) {
-          enqueue({ type: 'textDelta', data: { text } })
-          await queue
-        }
-      }
+        enqueue(event)
+        await queue
+      })
       signal.throwIfAborted()
       if (stream.error || stream.status === 'failed') {
         throw apiError(500, '模型回复未完成，请稍后重试')

@@ -37,15 +37,15 @@ function toolCallStream(toolName: string, input: Record<string, unknown>): Reada
   return new ReadableStream<StreamPart>({
     start(controller) {
       controller.enqueue({ type: 'stream-start', warnings: [] })
+      controller.enqueue({ type: 'text-start', id: textId })
+      controller.enqueue({ type: 'text-delta', id: textId, delta: '我先按' })
+      controller.enqueue({ type: 'text-end', id: textId })
       controller.enqueue({
         type: 'tool-call',
         toolCallId,
         toolName,
         input: inputJson,
       })
-      controller.enqueue({ type: 'text-start', id: textId })
-      controller.enqueue({ type: 'text-delta', id: textId, delta: '' })
-      controller.enqueue({ type: 'text-end', id: textId })
       controller.enqueue({ type: 'finish', finishReason: 'tool-calls', usage: EMPTY_USAGE })
       controller.close()
     },

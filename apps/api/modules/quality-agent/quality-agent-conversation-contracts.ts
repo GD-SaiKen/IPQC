@@ -11,6 +11,12 @@ export function snapshotRun(
   for (const event of run.events) {
     const { type, data } = event as AgentRunEvent
     if (type === 'completed' || type === 'heartbeat') continue
+    if (type === 'replyReset') {
+      for (let index = messages.length - 1; index >= 0; index--) {
+        if (messages[index]?.type === 'textDelta') messages.splice(index, 1)
+      }
+      continue
+    }
 
     const last = messages.at(-1)
     if (type === 'textDelta' && last?.type === 'textDelta') {

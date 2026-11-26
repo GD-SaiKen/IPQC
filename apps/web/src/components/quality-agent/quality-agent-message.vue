@@ -1,6 +1,6 @@
 <template>
   <Bubble :placement="item.type === 'user' ? 'end' : 'start'" :variant="item.type === 'user' ? 'filled' : 'outlined'"
-    class="quality-agent-message">
+    class="quality-agent-message" :class="{ 'is-in-result-card': inResultCard }">
     <template #content>
       <p v-if="item.type === 'user'" class="quality-agent-message__text">{{ text }}</p>
       <XMarkdown v-else-if="item.type === 'textDelta'" :markdown="text" :allow-html="false" :sanitize="true"
@@ -12,7 +12,7 @@
         <strong>查询结果 · {{ query.total }} 条</strong>
         <p v-if="!query.total">当前范围内未查到记录</p>
         <ul v-else>
-          <li v-for="row in query.list" :key="row.id">
+          <li v-for="row in query.list.slice(0, 5)" :key="row.id">
             <span>{{ row.date }} · {{ row.workshopKey }} · {{ row.partNumber }} · {{ row.inspectionItem || '未填写检验项' }} · {{ row.result }}</span>
             <div class="quality-agent-message__actions">
               <el-button link type="primary" @click="openFaDetail(query.filters, row.id)">查看记录</el-button>
@@ -20,11 +20,12 @@
             </div>
           </li>
         </ul>
-        <el-button link type="primary" @click="openFaDetail(query.filters)">查看全部明细</el-button>
+        <el-button v-if="query.total" link type="primary" @click="openFaDetail(query.filters)">查看全部明细</el-button>
       </section>
       <section v-else-if="analysis" class="quality-agent-message__card">
         <strong>分析结果</strong>
-        <p>{{ analysis.total }} 条记录 · {{ analysis.ngCount }} 条 NG · NG 率 {{ formatRate(analysis.ngRate) }}</p>
+        <p>筛选命中 {{ analysis.total }} 条 · {{ analysis.ngCount }} 条 NG</p>
+        <p>NG 率 {{ formatRate(analysis.ngRate) }}<span v-if="analysisRateTotal">（{{ analysis.ngCount }} ÷ {{ analysisRateTotal }}）</span></p>
         <ul v-if="analysis.groups.length">
           <li v-for="group in analysis.groups" :key="group.kind + group.label">
             <span>{{ group.label }} · {{ group.ngCount }} 条 NG<span v-if="group.kind === 'workshop'"> · {{ formatRate(group.ngRate) }}</span></span>
@@ -64,17 +65,18 @@ type Group = { label: string; ngCount: number; filters: AgentFilters } & (
   { kind: 'workshop'; ngRate: number | null } | { kind: 'inspectionItem' }
 )
 type Query = { filters: AgentFilters; total: number; list: Row[] }
-type Analysis = { filters: AgentFilters; total: number; ngCount: number; ngRate: number | null; groups: Group[] }
+type Analysis = { filters: AgentFilters; total: number; ngCount: number; ngRate: number | null; rateTotal?: number; groups: Group[] }
 type Preview = {
   id: string; row: Row; before: { action: string }; after: { action: string }; expiresAt: string; status?: PreviewStatus
 }
 
-const props = defineProps<{ item: ConversationMessage }>()
+const props = defineProps<{ item: ConversationMessage; inResultCard?: boolean }>()
 const { decidePreview, openFaDetail, previewBusy, referenceRow } = useQualityAgent()
 const text = computed(() => (props.item.data as { text?: string }).text ?? '')
 const failureMessage = computed(() => (props.item.data as { message?: string }).message ?? '回复未完成')
 const query = computed(() => props.item.type === 'queryResult' ? props.item.data as Query : null)
 const analysis = computed(() => props.item.type === 'analysisResult' ? props.item.data as Analysis : null)
+const analysisRateTotal = computed(() => analysis.value?.rateTotal ?? (analysis.value?.filters.result ? 0 : analysis.value?.total))
 const preview = computed(() => props.item.type === 'writePreview' ? props.item.data as Preview : null)
 const previewStatus = computed<PreviewStatus>(() => {
   const current = preview.value
@@ -94,6 +96,7 @@ function formatRate(rate: number | null): string {
 <style scoped>
 .quality-agent-message { min-width: 0; overflow-wrap: anywhere; }
 .quality-agent-message :deep(.el-bubble-content) { max-width: min(100%, 560px); min-width: 0; }
+.is-in-result-card :deep(.el-bubble-content) { border: 0; padding: 0; background: transparent; }
 .quality-agent-message__text { margin: 0; white-space: pre-wrap; }
 .quality-agent-message__markdown { font-size: 14px; min-width: 0; max-width: 100%; overflow-x: auto; }
 .quality-agent-message__card { font-size: 13px; line-height: 1.55; }

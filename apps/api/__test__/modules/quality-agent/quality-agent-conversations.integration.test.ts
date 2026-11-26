@@ -70,10 +70,13 @@ describe.skipIf(!url)('质量助手会话数据库', () => {
     const runtime = {
       assertAvailable: vi.fn(),
       streamRun: vi.fn().mockResolvedValue({
-        textStream: (async function* () {
-          yield '首段'
+        fullStream: (async function* () {
+          yield { type: 'tool-call', payload: { toolCallId: 'query', toolName: 'query-fa' } }
+          yield { type: 'tool-result', payload: { toolCallId: 'query', toolName: 'query-fa' } }
+          yield { type: 'step-finish' }
+          yield { type: 'text-delta', payload: { text: '首段' } }
           await hold
-          yield '末段'
+          yield { type: 'text-delta', payload: { text: '末段' } }
         })(),
       }),
     }
@@ -96,12 +99,12 @@ describe.skipIf(!url)('质量助手会话数据库', () => {
       }
       const snapshot = await conversations.detail(owner, conversation.id, 1, 10)
       expect(snapshot.activeRunId).toBe(id)
-      expect(snapshot.runs.list[0]?.lastEventId).toBe(1)
+      expect(snapshot.runs.list[0]?.lastEventId).toBe(3)
       await expect(runs.createRun(owner, input(conversation.id))).rejects.toMatchObject({ status: 409 })
       finish()
       const replay = []
-      for await (const event of runs.subscribe(owner, id, 1, new AbortController().signal)) replay.push(event)
-      expect(replay.map(({ id: eventId, type }) => [eventId, type])).toEqual([[2, 'textDelta'], [3, 'completed']])
+      for await (const event of runs.subscribe(owner, id, 3, new AbortController().signal)) replay.push(event)
+      expect(replay.map(({ id: eventId, type }) => [eventId, type])).toEqual([[4, 'textDelta'], [5, 'completed']])
       expect(runtime.streamRun).toHaveBeenCalledTimes(1)
     } finally {
       finish()
@@ -134,7 +137,7 @@ describe.skipIf(!url)('质量助手会话数据库', () => {
       streamRun: vi.fn().mockResolvedValue({
         status: 'failed',
         error: new Error('provider unavailable'),
-        textStream: (async function* () { yield '部分回复' })(),
+        fullStream: (async function* () { yield { type: 'text-delta', payload: { text: '部分回复' } } })(),
       }),
     }
     const runs = new QualityAgentRunsService(

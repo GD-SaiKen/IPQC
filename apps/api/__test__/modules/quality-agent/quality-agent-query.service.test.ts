@@ -92,6 +92,8 @@ describe('quality-agent-fa-core', () => {
     expect(query.list).toHaveLength(10)
     expect(analysis.ngCount).toBe(1)
     expect(analysis.ngRate).toBeCloseTo((1 / 21) * 100, 5)
+    expect(analysis.total).toBe(1)
+    expect(analysis.rateTotal).toBe(21)
   })
 
   it('车间零 NG 与无样本可区分', () => {

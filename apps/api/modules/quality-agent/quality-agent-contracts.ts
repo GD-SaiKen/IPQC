@@ -67,6 +67,7 @@ export interface FaAnalysisResult {
   total: number
   ngCount: number
   ngRate: number | null
+  rateTotal: number
   groups: FaAnalysisGroup[]
 }
 
@@ -120,17 +121,10 @@ export interface CreateAgentRunInput {
   context: Pick<AgentRunContext, 'routeName' | 'workshopKey' | 'boardMonth'>
 }
 
-export type AgentRunEventType =
-  | 'textDelta'
-  | 'queryResult'
-  | 'analysisResult'
-  | 'writePreview'
-  | 'completed'
-  | 'runFailed'
-  | 'heartbeat'
-
 export type AgentRunEvent =
   | { id: number; type: 'textDelta'; data: { text: string } }
+  | { id: number; type: 'replyReset'; data: { ok: true } }
+  | { id: number; type: 'toolProgress'; data: { callId: string; tool: string; status: 'running' | 'completed' | 'failed' } }
   | { id: number; type: 'queryResult'; data: FaQueryResult }
   | { id: number; type: 'analysisResult'; data: FaAnalysisResult }
   | { id: number; type: 'writePreview'; data: AgentWritePreviewPayload }

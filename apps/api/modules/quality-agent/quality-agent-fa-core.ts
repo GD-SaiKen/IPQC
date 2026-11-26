@@ -194,6 +194,7 @@ export function buildFaAnalysisResult(
     total: matched.length,
     ngCount,
     ngRate: ngRatePercent(ngCount, totalForRate),
+    rateTotal: totalForRate,
     groups,
   }
 }

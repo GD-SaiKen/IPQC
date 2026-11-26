@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { RuntimeConfigService } from '../../../common/config/runtime-config.service'
 import { QualityAgentRuntimeService } from '../../../modules/quality-agent/quality-agent-runtime.service'
 import { createTwoStepToolStubModel } from './quality-agent-test-model'
+import { streamQualityAgentReply } from '../../../modules/quality-agent/quality-agent-reply'
+import type { AgentEventInput } from '../../../modules/quality-agent/quality-agent-contracts'
 
 const ENV_BACKUP = { ...process.env }
 
@@ -70,10 +72,9 @@ describe('QualityAgentRuntimeService', () => {
       },
     )
 
-    let text = ''
-    for await (const chunk of stream.textStream) {
-      text += chunk
-    }
-    expect(text).toContain('tool-ok')
+    const events: AgentEventInput[] = []
+    await streamQualityAgentReply(stream.fullStream, async (event) => { events.push(event) })
+    expect(events.flatMap((event) => event.type === 'toolProgress' ? [event.data.status] : [])).toEqual(['running', 'completed'])
+    expect(events.flatMap((event) => event.type === 'textDelta' ? [event.data.text] : []).join('')).toBe('tool-ok')
   }, 30_000)
 })

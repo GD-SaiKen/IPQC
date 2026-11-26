@@ -64,7 +64,7 @@ export function createQualityAgentTools(params: QualityAgentToolsParams) {
       const resolved = mergeFilters(filters)
       const data: FaQueryResult = await params.query.query(resolved, page ?? 1, pageSize ?? 10)
       params.emit({ type: 'queryResult', data })
-      return { total: data.total, page: data.page, pageSize: data.pageSize }
+      return { total: data.total, page: data.page, rowCount: data.list.length, filters: data.filters, displayedInResultCard: true }
     },
   })
 
@@ -79,7 +79,7 @@ export function createQualityAgentTools(params: QualityAgentToolsParams) {
       const resolved = mergeFilters(filters)
       const data: FaAnalysisResult = await params.query.analyze(resolved, groupBy)
       params.emit({ type: 'analysisResult', data })
-      return { ngCount: data.ngCount, total: data.total, ngRate: data.ngRate }
+      return { ngCount: data.ngCount, total: data.total, ngRate: data.ngRate, rateTotal: data.rateTotal }
     },
   })
 

@@ -75,13 +75,10 @@
           <el-button v-if="activeTab.runs.length < activeTab.total" text :loading="activeTab.loading" @click="loadOlder">
             加载更早消息
           </el-button>
-          <p v-if="activeTab.loading && !messages.length" class="quality-agent__hint" role="status">正在加载消息…</p>
+          <p v-if="activeTab.loading && !activeTab.runs.length" class="quality-agent__hint" role="status">正在加载消息…</p>
           <el-button v-else-if="!activeTab.loaded" text @click="loadConversation(activeTab)">重新加载消息</el-button>
-          <p v-else-if="!messages.length" class="quality-agent__hint">描述要查的记录、分析范围或对策内容</p>
-          <QualityAgentMessage v-for="item in messages" :key="item.id" :item="item" />
-          <p v-if="activeRunning && !activeTab.interrupted" class="quality-agent__hint quality-agent__generating" role="status">
-            <span /> 正在生成…
-          </p>
+          <p v-else-if="!activeTab.runs.length" class="quality-agent__hint">描述要查的记录、分析范围或对策内容</p>
+          <QualityAgentTurn v-for="run in activeTab.runs" :key="run.id" :run="run" :interrupted="activeTab.interrupted" />
         </div>
       </div>
       <footer class="quality-agent__composer" @input="onDraftChange" @keydown.capture="preserveComposition">
@@ -107,7 +104,7 @@ import '../../../node_modules/vue-element-plus-x/dist/style.css'
 
 import type { ConversationSummary } from '@/api/agent-conversations'
 import { useAgentPanelWidth } from '@/composables/use-agent-panel-width'
-import QualityAgentMessage from './quality-agent-message.vue'
+import QualityAgentTurn from './quality-agent-turn.vue'
 import { useQualityAgent } from './use-quality-agent'
 
 const emit = defineEmits<{ close: [] }>()
@@ -145,7 +142,7 @@ function onResizeStart(event: PointerEvent): void {
 }
 
 const {
-  tabs, activeTab, scopeLabel, messages, history, historyTotal, historyLoading, restoring, restored,
+  tabs, activeTab, scopeLabel, history, historyTotal, historyLoading, restoring, restored,
   creating, submitting, running, restore, loadHistory, loadConversation, createConversation,
   selectConversation, closeConversation, setDraft, sendMessage,
 } = useQualityAgent()
@@ -290,8 +287,6 @@ onBeforeUnmount(() => {
 .quality-agent__empty { flex: 1; min-height: 0; display: grid; align-content: center; justify-items: center; padding: 16px; text-align: center; }
 .quality-agent__empty p, .quality-agent__hint, .quality-agent__composer-status { color: var(--el-text-color-secondary); font-size: 13px; }
 .quality-agent__hint { margin: 8px 0; text-align: center; }
-.quality-agent__generating { display: flex; justify-content: flex-start; align-items: center; gap: 7px; }
-.quality-agent__generating span { background: var(--el-color-primary); border-radius: 50%; width: 7px; height: 7px; }
 .quality-agent__notice { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 8px 12px 0; padding: 5px 8px; color: var(--el-color-warning-dark-2); background: var(--el-color-warning-light-9); border-radius: 6px; font-size: 12px; }
 .quality-agent__composer { border-top: 1px solid var(--el-border-color-lighter); padding: 9px 12px 11px; }
 .quality-agent__composer-status { display: inline-block; margin-top: 4px; }

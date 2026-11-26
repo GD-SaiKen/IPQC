@@ -35,7 +35,8 @@ src/
 
 ## 5. 样式
 
-- 与项目一致：CSS Modules、Tailwind、styled-components 等，不混用多种方案于同一功能模块。
+- 默认使用 `.scss` 或 `.module.scss`，按组件根类结构化、多行书写；具体格式与移动端适配例外见 [engineering.md](engineering.md) §3.1。
+- 只有移动端适配可按其既有链路使用原生 CSS、CSS-in-JS 等其它方案；桌面端新建或实质修改样式时不再新增 Tailwind、styled-components 等非 SCSS 写法，也不在同一功能模块混用多种方案。
 
 ## 6. 验证
 

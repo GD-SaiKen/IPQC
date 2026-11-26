@@ -59,7 +59,7 @@ Webpack 调试用 `vue inspect > output.js` 仅查看；**改配置只改 `vue.c
 ### 3.1 API 风格与 SFC 块顺序
 
 - 以 **Options API**（`data` / `computed` / `methods`）为主。
-- SFC 顺序：`template` → `script lang="ts"` → `style scoped`（**不要**把 `<script>` 放在 `<template>` 前）。
+- SFC 顺序：`template` → `script lang="ts"` → `style lang="scss" scoped`（属性顺序固定为先 `lang`、后 `scoped`；**不要**把 `<script>` 放在 `<template>` 前）。样式默认使用 SCSS，并按组件根类结构化书写；移动端适配例外与多行格式要求见 [engineering.md](engineering.md) §3.1。
 - 禁止 Vue3 专属：`<script setup>`、`defineModel`、Teleport 等。
 
 ### 3.2 新建组件（`components/`）

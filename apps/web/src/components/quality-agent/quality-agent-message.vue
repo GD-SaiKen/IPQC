@@ -93,17 +93,72 @@ function formatRate(rate: number | null): string {
 }
 </script>
 
-<style scoped>
-.quality-agent-message { min-width: 0; overflow-wrap: anywhere; }
-.quality-agent-message :deep(.el-bubble-content) { max-width: min(100%, 560px); min-width: 0; }
-.is-in-result-card :deep(.el-bubble-content) { border: 0; padding: 0; background: transparent; }
-.quality-agent-message__text { margin: 0; white-space: pre-wrap; }
-.quality-agent-message__markdown { font-size: 14px; min-width: 0; max-width: 100%; overflow-x: auto; }
-.quality-agent-message__card { font-size: 13px; line-height: 1.55; }
-.quality-agent-message__card p { margin: 5px 0; white-space: pre-wrap; }
-.quality-agent-message__card ul { list-style: none; padding: 0; margin: 6px 0; }
-.quality-agent-message__card li { padding: 4px 0; border-top: 1px solid var(--el-border-color-lighter); }
-.quality-agent-message__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
-.quality-agent-message__actions :deep(.el-button + .el-button) { margin-left: 0; }
-.quality-agent-message__error { margin: 0; color: var(--el-color-danger-dark-2); }
+<style lang="scss" scoped>
+.quality-agent-message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  :deep(.el-bubble-content) {
+    min-width: 0;
+    max-width: min(100%, 560px);
+  }
+
+  &.is-in-result-card {
+    :deep(.el-bubble-content) {
+      padding: 0;
+      background: transparent;
+      border: 0;
+    }
+  }
+
+  &__text {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+
+  &__markdown {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    font-size: 14px;
+  }
+
+  &__card {
+    font-size: 13px;
+    line-height: 1.55;
+
+    p {
+      margin: 5px 0;
+      white-space: pre-wrap;
+    }
+
+    ul {
+      margin: 6px 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    li {
+      padding: 4px 0;
+      border-top: 1px solid var(--el-border-color-lighter);
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 4px;
+
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
+  }
+
+  &__error {
+    margin: 0;
+    color: var(--el-color-danger-dark-2);
+  }
+}
 </style>

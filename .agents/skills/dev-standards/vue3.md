@@ -52,12 +52,14 @@ Monorepo 时前端包常在 `apps/<app-name>/src/`；命令在对应包目录执
 …
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 …
 </style>
 ```
 
 不要把 `<script>` 放在 `<template>` 前面，除非改动的文件本身已是另一种历史顺序且任务未要求统一。
+
+样式默认使用 SCSS，并按组件根类结构化书写；移动端适配例外与多行格式要求见 [engineering.md](engineering.md) §3.1。
 
 ### 3.2 新建组件：目录 + kebab-case
 

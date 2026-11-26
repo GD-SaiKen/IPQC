@@ -187,7 +187,8 @@ JSON 字段 **camelCase**。登录、验证码、刷新令牌等可保留非 RES
 
 **通用**
 
-- **SFC 块顺序**：`template` → `<script setup lang="ts">` → `style`  
+- **SFC 块顺序**：`template` → `<script setup lang="ts">` → `<style lang="scss" scoped>`
+- **样式默认 SCSS**：桌面端与无特殊适配约束的前端默认使用 SCSS，按组件根类结构化、多行书写，不把整条规则压成一行；移动端适配可跟随其现有 CSS、CSS 变量或专用样式链路（见 [engineering.md](engineering.md) §3.1）
 - **新建单测**：一律 `src/__test__/…`，子路径镜像 `src/`（组件、页面、store、composable 等）  
 - **禁止**在 `src/views/`、`src/components/` 等旁路新建 `*.test.ts`  
 - **遗留**旁路 `*.test.ts` 可只改内容；迁移由 SDD/任务明确要求  
@@ -233,6 +234,7 @@ JSON 字段 **camelCase**。登录、验证码、刷新令牌等可保留非 RES
 - [ ] 本期 **`docs/SDD`** 范围与「不改」清单已读  
 - [ ] 栈与 `package.json` / README 一致  
 - [ ] 新文件符合 engineering + vue3；计划中的路径已落地  
+- [ ] 前端样式默认使用 SCSS，按组件根类结构化且每条声明独占一行；非 SCSS 仅用于有明确依据的移动端适配或既有移动样式链路
 - [ ] 接口符合本节「前后端统一约定」（信封、动词、分页 `data`）  
 - [ ] 前端：`utils/request` 解出 `data`；`api/<module>.ts`；`request` 不直连 UI 组件库（见 [http-client.md](http-client.md)）  
 - [ ] 列表页用 `components/crud` 四件套（见 [crud.md](crud.md)），未手写表格列与分页

@@ -2,6 +2,8 @@
 
 与 [vue3.md](vue3.md)、[http-client.md](http-client.md) 叠加使用。**独立 mobile 包**（`vant` + `vue-router` + Pinia + Vite）时读本文件；PC 端 Element Plus 项目不要套用本节壳层与滚动约定。
 
+本文件属于 [engineering.md](engineering.md) §3.1 的**移动端适配例外**：可以按 Vant 主题变量和现有移动端样式链路使用原生 CSS；若没有移动端链路的特殊要求，仍优先使用 SCSS。无论选择哪种语法，样式都必须结构化、多行书写，不得把完整规则压成一行。
+
 信封、REST、`src/api` 分层仍以 [SKILL.md](SKILL.md) 与 [http-client.md](http-client.md) 为准。
 
 | 主题 | 规范 | 可拷贝源码 |

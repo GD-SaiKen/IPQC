@@ -29,11 +29,43 @@ const turn = computed(() => presentAgentTurn(props.run.messages, props.run.statu
 const userMessage = computed(() => ({ id: props.run.id + ':user', type: 'user', data: { text: props.run.message } }))
 </script>
 
-<style scoped>
-.quality-agent-turn { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.quality-agent-turn__progress, .quality-agent-turn__tools { margin: 0; font-size: 12px; color: var(--el-text-color-secondary); }
-.quality-agent-turn__tools summary { cursor: pointer; width: fit-content; }
-.quality-agent-turn__tools ul { margin: 6px 0; padding-left: 18px; }
-.quality-agent-turn__results { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--el-border-color-light); border-radius: 8px; }
-.quality-agent-turn__results > :deep(* + *) { padding-top: 8px; border-top: 1px solid var(--el-border-color-lighter); }
+<style lang="scss" scoped>
+.quality-agent-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+
+  &__progress,
+  &__tools {
+    margin: 0;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+  }
+
+  &__tools {
+    summary {
+      width: fit-content;
+      cursor: pointer;
+    }
+
+    ul {
+      margin: 6px 0;
+      padding-left: 18px;
+    }
+  }
+
+  &__results {
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--el-border-color-light);
+    border-radius: 8px;
+
+    > :deep(* + *) {
+      padding-top: 8px;
+      border-top: 1px solid var(--el-border-color-lighter);
+    }
+  }
+}
 </style>

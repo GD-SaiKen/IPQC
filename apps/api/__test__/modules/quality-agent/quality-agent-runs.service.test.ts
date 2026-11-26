@@ -1,61 +1,25 @@
-import { HttpException } from '@nestjs/common'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { Response } from 'express'
 
-import type { CreateAgentRunInput } from '../../../modules/quality-agent/quality-agent-contracts'
-import { QualityAgentRunsService } from '../../../modules/quality-agent/quality-agent-runs.service'
+import { apiError } from '../../../common/api-error'
+import type { AuthUser } from '../../../modules/auth/auth.types'
+import { QualityAgentRunsController } from '../../../modules/quality-agent/quality-agent-runs.controller'
+import type { QualityAgentRunsService } from '../../../modules/quality-agent/quality-agent-runs.service'
 
-const input: CreateAgentRunInput = {
-  message: '查本月 NG',
-  context: {
-    routeName: 'fa',
-    workshopKey: '注塑',
-    boardMonth: 6,
-  },
-}
-
-function createRunsService() {
-  const runtime = {
-    assertAvailable: vi.fn(),
-    streamRun: vi.fn().mockResolvedValue({
-      textStream: (async function* () {
-        yield 'ok'
-      })(),
-    }),
-  }
-  const runs = new QualityAgentRunsService()
-  Object.assign(runs, {
-    runtime,
-    query: { query: vi.fn(), analyze: vi.fn() },
-    previews: { createPreview: vi.fn() },
-  })
-  return { runs, runtime }
-}
-
-describe('QualityAgentRunsService', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('跨用户不能订阅他人会话', () => {
-    const { runs } = createRunsService()
-    const { id } = runs.createRun('user-a', input)
-    expect(() => runs.getRunForUser('user-b', id)).toThrow(HttpException)
-  })
-
-  it('首次订阅会启动执行且重放不重复执行', async () => {
-    const { runs, runtime } = createRunsService()
-    const { id } = runs.createRun('user-a', input)
-    const ac = new AbortController()
-
-    for await (const event of runs.subscribe('user-a', id, ac.signal)) {
-      if (event.type === 'completed') break
+describe('质量助手 SSE 接口', () => {
+  it('跨用户访问在写入 SSE 响应头之前拒绝', async () => {
+    const runs = {
+      getRunForUser: vi.fn().mockRejectedValue(apiError(403, '无权访问此助手执行')),
+      subscribe: vi.fn(),
     }
-
-    expect(runtime.streamRun).toHaveBeenCalledTimes(1)
-
-    for await (const event of runs.subscribe('user-a', id, ac.signal)) {
-      if (event.type === 'completed') break
-    }
-    expect(runtime.streamRun).toHaveBeenCalledTimes(1)
+    const controller = new QualityAgentRunsController()
+    Object.assign(controller, { runs: runs as unknown as QualityAgentRunsService })
+    const response = { status: vi.fn(), flushHeaders: vi.fn() }
+    const user = { id: 'user-b' } as AuthUser
+    await expect(controller.events(user, 'run-a', undefined, response as unknown as Response))
+      .rejects.toMatchObject({ status: 403 })
+    expect(response.status).not.toHaveBeenCalled()
+    expect(response.flushHeaders).not.toHaveBeenCalled()
+    expect(runs.subscribe).not.toHaveBeenCalled()
   })
 })

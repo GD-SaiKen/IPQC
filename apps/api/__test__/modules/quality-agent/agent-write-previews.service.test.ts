@@ -151,4 +151,12 @@ describe('AgentWritePreviewsService', () => {
     const result = await service.decide('user-1', 'preview-1', 'cancel')
     expect(result).toEqual({ id: 'preview-1', updated: true })
   })
+
+  it('其他设备已确认后，旧卡片取消返回冲突', async () => {
+    const { service, prisma } = createHarness()
+    prisma.agentWritePreview.findUnique.mockResolvedValue({ userId: 'owner', status: 'confirmed' })
+
+    await expect(service.decide('owner', 'preview-1', 'cancel')).rejects.toMatchObject({ status: 409 })
+    expect(prisma.agentWritePreview.updateMany).not.toHaveBeenCalled()
+  })
 })

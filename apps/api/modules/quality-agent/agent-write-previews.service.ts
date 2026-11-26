@@ -12,6 +12,7 @@ import {
 } from './quality-agent-contracts'
 import { isNgResult, toFaRow } from './quality-agent-fa-core'
 import { QualityAgentQueryService } from './quality-agent-query.service'
+import type { PreviewStatus } from './quality-agent-conversation-contracts'
 
 const FA_ACTION_MAX = 500
 
@@ -54,6 +55,27 @@ function toPreviewPayload(
 
 @Injectable()
 export class AgentWritePreviewsService {
+  async getStatusByIds(userId: string, ids: string[]): Promise<Map<string, PreviewStatus>> {
+    if (!ids.length) return new Map()
+    const previews = await this.prisma.agentWritePreview.findMany({
+      where: { userId, id: { in: ids } },
+      select: { id: true, rowId: true, status: true, expiresAt: true },
+    })
+    const now = Date.now()
+    const pendingRows = previews.flatMap(({ rowId, status, expiresAt }) => (
+      status === 'pending' && expiresAt.getTime() > now ? [rowId] : []
+    ))
+    const rows = pendingRows.length ? await this.prisma.ledgerFa.findMany({
+      where: { id: { in: pendingRows } }, select: { id: true },
+    }) : []
+    const rowIds = new Set(rows.map((row) => row.id))
+    return new Map(previews.map(({ id, rowId, status, expiresAt }) => {
+      if (status === 'confirmed' || status === 'cancelled') return [id, status]
+      if (expiresAt.getTime() <= now) return [id, 'expired']
+      return [id, rowIds.has(rowId) ? 'pending' : 'unavailable']
+    }))
+  }
+
   @Inject(PrismaService)
   private readonly prisma!: PrismaService
 
@@ -143,6 +165,7 @@ export class AgentWritePreviewsService {
       throw apiError(403, '无权操作此预览')
     }
     if (preview.status === 'confirmed') {
+      if (decision === 'cancel') throw apiError(409, '预览已确认，无法取消')
       return { id: previewId, updated: true }
     }
     if (preview.status === 'cancelled') {
@@ -160,7 +183,7 @@ export class AgentWritePreviewsService {
       if (cancelled.count === 0) {
         const latest = await this.prisma.agentWritePreview.findUnique({ where: { id: previewId } })
         if (latest?.status === 'confirmed') {
-          return { id: previewId, updated: true }
+          throw apiError(409, '预览已确认，无法取消')
         }
         if (latest?.status === 'cancelled') {
           return { id: previewId, updated: true }

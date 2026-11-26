@@ -22,6 +22,8 @@ model User {
   updateTime    DateTime @updatedAt @map("update_time") @db.Timestamptz(3)
 
   sessions Session[]
+  agentConversations AgentConversation[]
+  lastAgentConversationId String? @map("last_agent_conversation_id") @db.Uuid
 
   @@map("users")
 }
@@ -281,6 +283,49 @@ model LedgerSyncRun {
   diffs            LedgerSyncRunDiff[]
 
   @@map("ledger_sync_runs")
+}
+
+model AgentConversation {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  title           String   @default("新对话") @db.VarChar(96)
+  referencedRowId String?  @map("referenced_row_id") @db.Uuid
+  previousFilters Json?    @map("previous_filters")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  runs            AgentConversationRun[]
+
+  @@index([userId, updatedAt, id])
+  @@map("agent_conversations")
+}
+
+model AgentConversationRun {
+  id              String   @id @default(uuid()) @db.Uuid
+  conversationId  String   @map("conversation_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  clientRequestId String   @map("client_request_id") @db.Uuid
+  message         String   @db.Text
+  status          String   @default("running") @db.VarChar(16)
+  deadlineAt      DateTime @map("deadline_at") @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  conversation    AgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  events          AgentConversationEvent[]
+
+  @@unique([userId, clientRequestId])
+  @@index([conversationId, createdAt, id])
+  @@map("agent_conversation_runs")
+}
+
+model AgentConversationEvent {
+  runId String @map("run_id") @db.Uuid
+  id    Int
+  type  String @db.VarChar(24)
+  data  Json
+  run   AgentConversationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@id([runId, id])
+  @@map("agent_conversation_events")
 }
 
 model AgentWritePreview {

@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { apiError } from '../../common/api-error'
 import type {
-  AgentRunEvent,
+  AgentEventInput,
   AgentRunContext,
   FaAnalysisResult,
   FaFilters,
@@ -29,7 +29,7 @@ const faFiltersSchema = z.object({
   result: z.enum(['OK', 'NG']).optional(),
 })
 
-export type AgentToolEmit = (event: Omit<AgentRunEvent, 'id'>) => void
+export type AgentToolEmit = (event: Extract<AgentEventInput, { type: 'queryResult' | 'analysisResult' | 'writePreview' }>) => void
 
 export interface QualityAgentToolsParams {
   userId: string

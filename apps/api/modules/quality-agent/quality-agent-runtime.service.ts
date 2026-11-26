@@ -61,6 +61,6 @@ export class QualityAgentRuntimeService {
     if (!prompt) {
       throw apiError(400, '消息不能为空')
     }
-    return agent.stream(prompt)
+    return agent.stream(prompt, { abortSignal: options.abortSignal })
   }
 }

@@ -1,231 +1,152 @@
-import { randomUUID } from 'node:crypto'
-
-import { HttpException, Inject, Injectable } from '@nestjs/common'
+import { once, EventEmitter } from 'node:events'
+import { HttpException, Injectable, Logger } from '@nestjs/common'
 
 import { apiError } from '../../common/api-error'
 import { AgentWritePreviewsService } from './agent-write-previews.service'
-import {
-  AGENT_RUN_LIMITS,
-  type AgentRunEvent,
-  type CreateAgentRunInput,
-} from './quality-agent-contracts'
+import { AGENT_RUN_LIMITS, type AgentEventInput, type AgentRunContext, type AgentRunEvent, type CreateAgentRunInput } from './quality-agent-contracts'
 import { contextWorkshopLabel, resolveAgentRunFilters } from './quality-agent-context'
-import { createQualityAgentTools } from './quality-agent-tools'
 import { QualityAgentQueryService } from './quality-agent-query.service'
+import { QualityAgentRunPersistenceService } from './quality-agent-run-persistence.service'
 import { QualityAgentRuntimeService } from './quality-agent-runtime.service'
-
-type RunStatus = 'pending' | 'running' | 'completed' | 'failed'
-
-type RunRecord = {
-  id: string
-  userId: string
-  input: CreateAgentRunInput
-  status: RunStatus
-  events: AgentRunEvent[]
-  nextEventId: number
-  createdAt: number
-  startedAt?: number
-  disposeAt: number
-  executePromise?: Promise<void>
-  waiters: Array<() => void>
-}
-
-function delay(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(signal.reason ?? new Error('aborted'))
-      return
-    }
-    const timer = setTimeout(resolve, ms)
-    signal?.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer)
-        reject(signal.reason ?? new Error('aborted'))
-      },
-      { once: true },
-    )
-  })
-}
+import { createQualityAgentTools } from './quality-agent-tools'
 
 @Injectable()
 export class QualityAgentRunsService {
-  private readonly runs = new Map<string, RunRecord>()
+  private readonly logger = new Logger(QualityAgentRunsService.name)
+  private readonly changes = new Map<string, { emitter: EventEmitter; version: number }>()
 
-  @Inject(QualityAgentRuntimeService)
-  private readonly runtime!: QualityAgentRuntimeService
+  constructor(
+    private readonly runtime: QualityAgentRuntimeService,
+    private readonly query: QualityAgentQueryService,
+    private readonly previews: AgentWritePreviewsService,
+    private readonly persistence: QualityAgentRunPersistenceService,
+  ) {}
 
-  @Inject(QualityAgentQueryService)
-  private readonly query!: QualityAgentQueryService
-
-  @Inject(AgentWritePreviewsService)
-  private readonly previews!: AgentWritePreviewsService
-
-  createRun(userId: string, input: CreateAgentRunInput): { id: string } {
+  async createRun(userId: string, request: CreateAgentRunInput): Promise<{ id: string }> {
+    const message = request.message.trim()
+    if (!message) throw apiError(400, '消息不能为空')
     this.runtime.assertAvailable()
-    const active = [...this.runs.values()].find(
-      (run) =>
-        run.userId === userId &&
-        (run.status === 'pending' || run.status === 'running') &&
-        run.disposeAt > Date.now(),
-    )
-    if (active) {
-      throw apiError(409, '当前已有进行中的助手会话，请稍后再试')
+    const run = await this.persistence.beginRun(userId, { ...request, message })
+    if (run.created) {
+      this.changes.set(run.id, { emitter: new EventEmitter().setMaxListeners(0), version: 0 })
+      void this.executeRun(run).catch(() => this.logger.error('助手执行结果保存失败')).finally(() => {
+        this.changes.get(run.id)?.emitter.emit('change')
+        this.changes.delete(run.id)
+      })
     }
-
-    const id = randomUUID()
-    const now = Date.now()
-    this.runs.set(id, {
-      id,
-      userId,
-      input,
-      status: 'pending',
-      events: [],
-      nextEventId: 1,
-      createdAt: now,
-      disposeAt: now + AGENT_RUN_LIMITS.unsubscribedTtlMs,
-      waiters: [],
-    })
-  this.gc()
-    return { id }
+    return { id: run.id }
   }
 
-  getRunForUser(userId: string, id: string): RunRecord {
-    const run = this.runs.get(id)
-    if (!run) {
-      throw apiError(404, '助手会话不存在或已过期')
-    }
-    if (run.userId !== userId) {
-      throw apiError(403, '无权访问此助手会话')
-    }
-    if (run.disposeAt <= Date.now() && run.status !== 'running') {
-      throw apiError(404, '助手会话不存在或已过期')
-    }
-    return run
+  getRunForUser(userId: string, id: string) {
+    return this.persistence.getAccessibleRun(userId, id)
   }
 
-  private pushEvent(run: RunRecord, event: Omit<AgentRunEvent, 'id'>) {
-    const full = { ...event, id: run.nextEventId++ } as AgentRunEvent
-    run.events.push(full)
-    for (const wake of run.waiters.splice(0)) {
-      wake()
-    }
-  }
-
-  private ensureStarted(run: RunRecord): void {
-    if (run.executePromise) {
-      return
-    }
-    run.startedAt = Date.now()
-    run.status = 'running'
-    run.disposeAt = run.startedAt + AGENT_RUN_LIMITS.maxRunMs
-    run.executePromise = this.executeRun(run).finally(() => {
-      run.disposeAt = Date.now() + AGENT_RUN_LIMITS.finishedRetentionMs
-      this.gc()
-    })
-  }
-
-  private buildInstructions(input: CreateAgentRunInput): string {
-    const filters = resolveAgentRunFilters(input.context)
-    const workshop = contextWorkshopLabel(input.context.workshopKey)
-    const range = filters ? `${filters.startDate} 至 ${filters.endDate}` : '（待用户补充日期范围）'
+  private instructions(context: AgentRunContext): string {
+    const filters = resolveAgentRunFilters(context)
     return [
       '你是 IPQC 质量助手，仅处理首件巡检（fa）台账。',
       '查数、分析、生成填写预览必须调用工具；不得编造台账数据，不得声称已写入台账。',
-      '用户口头“确认”不能代替预览按钮；写入仅能由 prepare-fa-action 生成预览。',
-      `当前页面：${input.context.routeName}，车间：${workshop}，默认日期：${range}。`,
-      input.context.referencedRowId ? `用户引用记录：${input.context.referencedRowId}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n')
+      '用户口头“确认”不能代替预览按钮。',
+      '当前页面：' + context.routeName + '，车间：' + contextWorkshopLabel(context.workshopKey)
+        + '，默认日期：' + (filters ? filters.startDate + ' 至 ' + filters.endDate : '（待用户补充日期范围）'),
+      context.referencedRowId ? '用户引用记录：' + context.referencedRowId : '',
+    ].filter(Boolean).join('\n')
   }
 
-  private async executeRun(run: RunRecord): Promise<void> {
-    const defaultFilters = resolveAgentRunFilters(run.input.context)
-    const emit = (event: Omit<AgentRunEvent, 'id'>) => this.pushEvent(run, event)
+  private async executeRun(run: {
+    id: string
+    userId: string
+    message: string
+    context: AgentRunContext
+    history: string[]
+    deadlineAt: Date
+  }) {
+    const signal = AbortSignal.timeout(Math.max(0, run.deadlineAt.getTime() - Date.now()))
+    const changes = this.changes.get(run.id)!
+    let queue = Promise.resolve()
+    let accepting = true
+    const persist = async (event: AgentEventInput) => {
+      await this.persistence.appendEvent(run.id, event)
+      changes.version++
+      changes.emitter.emit('change')
+    }
+    const enqueue = (event: Parameters<typeof persist>[0]) => {
+      if (!accepting) return
+      queue = queue.then(() => persist(event))
+      void queue.catch(() => {})
+    }
     const tools = createQualityAgentTools({
       userId: run.userId,
-      context: run.input.context,
-      emit,
+      context: run.context,
       query: this.query,
       previews: this.previews,
-      defaultFilters,
+      defaultFilters: resolveAgentRunFilters(run.context),
+      emit: enqueue,
     })
+    const generate = async () => {
+      const prompt = [...run.history, '用户：' + run.message].join('\n\n')
+      const stream = await this.runtime.streamRun({ message: prompt }, { tools, instructions: this.instructions(run.context), abortSignal: signal })
+      for await (const text of stream.textStream) {
+        signal.throwIfAborted()
+        if (!accepting) break
+        if (text) {
+          enqueue({ type: 'textDelta', data: { text } })
+          await queue
+        }
+      }
+      signal.throwIfAborted()
+      if (stream.error || stream.status === 'failed') {
+        throw apiError(500, '模型回复未完成，请稍后重试')
+      }
+    }
 
+    let onTimeout: () => void = () => {}
     try {
-      const historyText = (run.input.history ?? [])
-        .slice(-10)
-        .map((item) => `${item.role === 'user' ? '用户' : '助手'}：${item.content}`)
-        .join('\n')
-      const prompt = [historyText, `用户：${run.input.message.trim()}`].filter(Boolean).join('\n\n')
-
-      const stream = await this.runtime.streamRun(
-        { message: prompt },
-        { tools, instructions: this.buildInstructions(run.input) },
-      )
-
-      const deadline = run.startedAt! + AGENT_RUN_LIMITS.maxRunMs
-      for await (const chunk of stream.textStream) {
-        if (Date.now() > deadline) {
-          throw apiError(500, '助手执行超时')
-        }
-        emit({ type: 'textDelta', data: { text: chunk } })
-      }
-      run.status = 'completed'
-      emit({ type: 'completed', data: { id: run.id } })
+      await Promise.race([generate(), new Promise<never>((_, reject) => {
+        onTimeout = () => reject(apiError(500, '助手执行超时'))
+        if (signal.aborted) onTimeout()
+        else signal.addEventListener('abort', onTimeout, { once: true })
+      })])
+      accepting = false
+      await queue
+      await persist({ type: 'completed', data: { id: run.id } })
     } catch (error) {
-      run.status = 'failed'
-      let message = '助手执行失败'
-      if (error instanceof HttpException) {
-        const body = error.getResponse()
-        if (typeof body === 'object' && body && 'message' in body) {
-          message = String((body as { message: string }).message)
-        }
-      } else if (error instanceof Error) {
-        message = error.message
-        if (/finish reason/i.test(message)) {
-          message =
-            '大模型流式响应不完整，请确认 IPQC_AGENT_BASE_URL 指向 OpenAI 兼容的 /v1 接口（例如 https://网关域名/v1）'
-        }
-      }
-      emit({ type: 'runFailed', data: { code: 500, message } })
+      accepting = false
+      await queue.catch(() => {})
+      const response = error instanceof HttpException ? error.getResponse() : null
+      const message = signal.aborted ? '助手执行超时'
+        : response && typeof response === 'object' && 'message' in response
+          ? String(response.message)
+          : '助手执行失败，请稍后重试'
+      await persist({ type: 'runFailed', data: { code: 500, message } })
+    } finally {
+      signal.removeEventListener('abort', onTimeout)
     }
   }
 
-  async *subscribe(userId: string, id: string, signal?: AbortSignal): AsyncIterable<AgentRunEvent> {
-    const run = this.getRunForUser(userId, id)
-    this.ensureStarted(run)
-    run.disposeAt = Math.max(run.disposeAt, Date.now() + AGENT_RUN_LIMITS.finishedRetentionMs)
+  async *subscribe(userId: string, id: string, afterEventId: number, signal: AbortSignal): AsyncIterable<AgentRunEvent> {
+    let cursor = afterEventId
+    while (!signal.aborted) {
+      const changes = this.changes.get(id)
+      const version = changes?.version
+      const run = await this.getRunForUser(userId, id)
+      const events = await this.persistence.events(id, cursor)
+      for (const event of events) {
+        if (signal.aborted) return
+        cursor = event.id
+        yield event
+        if (event.type === 'completed' || event.type === 'runFailed') return
+      }
+      if (events.length === 100) continue
+      if (run.status !== 'running') return
+      if (changes?.version !== version) continue
 
-    let cursor = 0
-    let lastHeartbeat = Date.now()
-
-    while (!signal?.aborted) {
-      while (cursor < run.events.length) {
-        yield run.events[cursor++]!
-      }
-      if (run.status === 'completed' || run.status === 'failed') {
-        break
-      }
-      if (Date.now() > run.disposeAt) {
-        break
-      }
-      if (Date.now() - lastHeartbeat >= AGENT_RUN_LIMITS.sseHeartbeatMs) {
-        lastHeartbeat = Date.now()
-        yield { id: -1, type: 'heartbeat', data: { ok: true } }
-      }
-      await new Promise<void>((resolve) => {
-        run.waiters.push(resolve)
-        void delay(1_000, signal).then(resolve).catch(() => resolve())
-      })
-    }
-  }
-
-  private gc(): void {
-    const now = Date.now()
-    for (const [id, run] of this.runs.entries()) {
-      if (run.disposeAt <= now && run.status !== 'running') {
-        this.runs.delete(id)
+      const heartbeat = AbortSignal.timeout(changes ? AGENT_RUN_LIMITS.sseHeartbeatMs : 500)
+      try {
+        await once(changes?.emitter ?? new EventEmitter(), 'change', { signal: AbortSignal.any([signal, heartbeat]) })
+      } catch {
+        if (signal.aborted) return
+        if (changes) yield { id: -1, type: 'heartbeat', data: { ok: true } }
       }
     }
   }

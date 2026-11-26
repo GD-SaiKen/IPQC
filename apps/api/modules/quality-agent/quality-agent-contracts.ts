@@ -10,6 +10,7 @@ export interface QualityAgentStreamRunInput {
 export type QualityAgentModelOverride = NonNullable<AgentConfig['model']>
 
 export interface QualityAgentStreamRunOptions {
+  abortSignal?: AbortSignal
   model?: QualityAgentModelOverride
   tools?: ToolsInput
   instructions?: string
@@ -112,15 +113,11 @@ export interface AgentRunContext {
   previousFilters?: FaFilters
 }
 
-export interface AgentRunHistoryItem {
-  role: 'user' | 'assistant'
-  content: string
-}
-
 export interface CreateAgentRunInput {
+  conversationId: string
+  clientRequestId: string
   message: string
-  context: AgentRunContext
-  history?: AgentRunHistoryItem[]
+  context: Pick<AgentRunContext, 'routeName' | 'workshopKey' | 'boardMonth'>
 }
 
 export type AgentRunEventType =
@@ -141,9 +138,10 @@ export type AgentRunEvent =
   | { id: number; type: 'runFailed'; data: { code: number; message: string } }
   | { id: number; type: 'heartbeat'; data: { ok: true } }
 
+type PersistedAgentEvent = Exclude<AgentRunEvent, { type: 'heartbeat' }>
+export type AgentEventInput = { [Event in PersistedAgentEvent as Event['type']]: Omit<Event, 'id'> }[PersistedAgentEvent['type']]
+
 export const AGENT_RUN_LIMITS = {
-  unsubscribedTtlMs: 30_000,
-  finishedRetentionMs: 5 * 60_000,
   maxRunMs: 120_000,
   sseHeartbeatMs: 15_000,
 } as const

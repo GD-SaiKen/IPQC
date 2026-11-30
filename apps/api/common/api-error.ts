@@ -41,9 +41,11 @@ export function apiError(status: number, message?: string, msg?: string): HttpEx
 }
 
 export function defaultMsgFor(status: number): string {
-  return MSG_BY_STATUS[status] ?? API_MSG.internalError
+  if (status >= 500) return API_MSG.internalError
+  return MSG_BY_STATUS[status] ?? API_MSG.badRequest
 }
 
 export function defaultMessageFor(status: number): string {
-  return MESSAGE_BY_STATUS[status] ?? '服务器繁忙，请稍后重试'
+  if (status >= 500) return '服务器繁忙，请稍后重试'
+  return MESSAGE_BY_STATUS[status] ?? '请求失败'
 }

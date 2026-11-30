@@ -50,10 +50,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const msg = typeof record.msg === 'string' ? record.msg : defaultMsgFor(status)
     const rawMessage = record.message
     const message = Array.isArray(rawMessage)
-      ? rawMessage.filter((item): item is string => typeof item === 'string').join('; ')
+      ? rawMessage.filter((item): item is string => typeof item === 'string').join('；')
       : typeof rawMessage === 'string'
         ? rawMessage
-        : defaultMessageFor(status)
+        : typeof record.error === 'string'
+          ? record.error
+          : defaultMessageFor(status)
 
     if (status >= 500) {
       return { code: status, data: null, msg, message: defaultMessageFor(status) }

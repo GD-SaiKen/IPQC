@@ -29,7 +29,7 @@ interface ApiEnvelope<T> {
   code: number
   data: T
   msg: string
-  message: string
+  message?: string
 }
 
 function isEnvelope(body: unknown): body is ApiEnvelope<unknown> {
@@ -38,7 +38,7 @@ function isEnvelope(body: unknown): body is ApiEnvelope<unknown> {
     body !== null &&
     'code' in body &&
     'msg' in body &&
-    'message' in body
+    'data' in body
   )
 }
 
@@ -52,13 +52,51 @@ function fallbackMessage(code: number): string {
   return '请求失败'
 }
 
+function messageForStatus(code: number): string {
+  if (code === 401) return '请先登录'
+  if (code === 403) return '没有权限'
+  if (code === 404) return '资源不存在'
+  if (code === 409) return '数据冲突，请刷新后重试'
+  if (code >= 500) return '服务器繁忙，请稍后重试'
+  return '请求失败'
+}
+
+function msgForStatus(code: number): string {
+  if (code === 401) return 'unauthorized'
+  if (code === 403) return 'forbidden'
+  if (code === 404) return 'not_found'
+  if (code === 409) return 'conflict'
+  if (code >= 500) return 'internal_error'
+  return code === 0 ? 'network_error' : 'bad_request'
+}
+
+function toMessage(value: unknown): string {
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === 'string').join('；').trim()
+  }
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+export function resolveFailureMessage(code: number, message?: string, msg?: string): string {
+  return toMessage(message) || toMessage(msg) || fallbackMessage(code)
+}
+
+export function normalizeFailure(code: number, body: unknown): { code: number; msg: string; message: string } {
+  const record = typeof body === 'object' && body !== null ? body as Record<string, unknown> : {}
+  const normalizedCode = typeof record.code === 'number' ? record.code : code
+  const msg = typeof record.msg === 'string' && record.msg.trim() ? record.msg : msgForStatus(normalizedCode)
+  const rawMessage = toMessage(record.message ?? record.error)
+  const message = normalizedCode >= 500 ? messageForStatus(normalizedCode) : rawMessage || messageForStatus(normalizedCode)
+  return { code: normalizedCode, msg, message }
+}
+
 function reportFailure(
   code: number,
   msg: string,
   message: string,
   options: RequestOptions,
 ): ApiFailure {
-  const finalMessage = options.errorMessage ?? message ?? msg ?? fallbackMessage(code)
+  const finalMessage = toMessage(options.errorMessage) || resolveFailureMessage(code, message, msg)
   if (options.showError !== false) {
     msgError(finalMessage)
   }
@@ -85,10 +123,11 @@ client.interceptors.response.use(
       if (body.code === 401 && options.sessionExpiredOn401 !== false && body.msg !== 'data_hub_unauthorized') {
         notifySessionExpired()
       }
-      throw reportFailure(body.code, body.msg, body.message, options)
+      const failure = normalizeFailure(body.code, body)
+      throw reportFailure(failure.code, failure.msg, failure.message, options)
     }
     if (options.showSuccess) {
-      msgSuccess(options.successMessage ?? body.message ?? '操作成功')
+      msgSuccess(toMessage(options.successMessage) || toMessage(body.message) || '操作成功')
     }
     response.data = body.data
     return response
@@ -103,9 +142,11 @@ client.interceptors.response.use(
       if (body.code === 401 && options.sessionExpiredOn401 !== false && body.msg !== 'data_hub_unauthorized') {
         notifySessionExpired()
       }
-      throw reportFailure(body.code, body.msg, body.message, options)
+      const failure = normalizeFailure(body.code, body)
+      throw reportFailure(failure.code, failure.msg, failure.message, options)
     }
-    throw reportFailure(error.response.status, 'bad_request', fallbackMessage(error.response.status), options)
+    const failure = normalizeFailure(error.response.status, body)
+    throw reportFailure(failure.code, failure.msg, failure.message, options)
   },
 )
 
